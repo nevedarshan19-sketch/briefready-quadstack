@@ -1,0 +1,49 @@
+[
+  {
+    "id": "clear_and_exclusion_restaurant",
+    "type": "clear+negation+vague",
+    "text": "Build a modern restaurant website with online booking. Budget is Rs 15,000. Deliver it ASAP. Online payments are not required.",
+    "expected_status": 200,
+    "must_confirm_in_checklist": ["online booking"],
+    "must_not_be_in_checklist": ["online payments"],
+    "must_be_in_exclusions": ["online payments"],
+    "must_have_unclear": ["modern", "ASAP"]
+  },
+  {
+    "id": "ambiguous_gym_app",
+    "type": "ambiguous+missing",
+    "text": "Make an app for my gym like Uber. It should be simple and fast. Launch soon.",
+    "expected_status": 200,
+    "must_have_unclear": ["like Uber", "simple", "fast", "soon"],
+    "must_have_missing_categories": ["Budget", "Content & Responsibilities", "Acceptance Criteria"]
+  },
+  {
+    "id": "bakery_negation_and_flexible_budget",
+    "type": "negation+unclear",
+    "text": "Need a logo and 5 Instagram posts for my bakery by Friday. Budget is flexible. Do not use red.",
+    "expected_status": 200,
+    "must_confirm_in_checklist": ["logo", "5 Instagram posts"],
+    "must_be_in_exclusions": ["Do not use red"],
+    "must_have_unclear": ["by Friday", "Budget is flexible"]
+  },
+  {
+    "id": "conflict_payments",
+    "type": "conflict",
+    "text": "Build an online store with shopping cart. Include payments. Remove payments.",
+    "expected_status": 200,
+    "must_have_unclear": ["payments"]
+  },
+  {
+    "id": "no_unstated_assumptions_online_store",
+    "type": "missing_assumptions_check",
+    "text": "Build an online store.",
+    "expected_status": 200,
+    "must_not_be_in_checklist": ["login", "payments"]
+  },
+  {
+    "id": "invalid_empty",
+    "type": "invalid",
+    "text": "   ",
+    "expected_status": 422
+  }
+]

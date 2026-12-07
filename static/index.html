@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BriefReady — Evidence-Backed Project Briefs | Team Quadstack</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-badge">BriefReady</span>
+        <span class="brand-sub">Evidence-Backed Project Scoping &middot; Team Quadstack</span>
+      </div>
+      <div class="privacy-pill" title="Requests are processed in memory and never stored or logged">
+        No Storage &middot; Exact-Quote Verified
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- LEFT PANEL: Untouched Original Request + Evidence Highlighting -->
+    <section class="panel panel-left" aria-label="Original Request">
+      <div class="panel-header">
+        <h2>1. Original Client Request</h2>
+        <span id="charCount" class="muted">0 / 10,000</span>
+      </div>
+
+      <div class="sample-bar">
+        <span class="sample-label">Try a sample:</span>
+        <button type="button" class="btn-chip" data-sample="0">Restaurant Website</button>
+        <button type="button" class="btn-chip" data-sample="1">Gym App (Uber)</button>
+        <button type="button" class="btn-chip" data-sample="2">Bakery Logo</button>
+        <button type="button" class="btn-chip" data-sample="3">Conflict Test</button>
+      </div>
+
+      <label for="requestInput" class="sr-only">Paste project request</label>
+      <textarea
+        id="requestInput"
+        placeholder="Paste a client chat message or email here (e.g., 'Build a modern restaurant website with online booking. Budget is Rs 15,000. Deliver it ASAP. Online payments are not required.')"
+        maxlength="10000"
+      ></textarea>
+
+      <div class="action-row">
+        <button type="button" id="reviewBtn" class="btn-primary">Review Request</button>
+        <button type="button" id="clearBtn" class="btn-secondary">Clear</button>
+        <label class="ai-toggle" title="Optional AI proposes extra exact-quote candidates for human review; never overrides rules">
+          <input type="checkbox" id="useAiToggle" />
+          <span>Optional AI Mode</span>
+        </label>
+      </div>
+
+      <div id="errorBanner" class="banner banner-error hidden" role="alert"></div>
+      <div id="aiNoticeBanner" class="banner banner-info hidden" role="status"></div>
+
+      <div class="original-viewer-wrap">
+        <div class="viewer-header">
+          <h3>Untouched Original Text (Evidence Lock)</h3>
+          <span class="muted">Click any finding to highlight its exact quote</span>
+        </div>
+        <div id="originalViewer" class="original-viewer" tabindex="0">
+          <span class="placeholder-text">Your original request will appear here unchanged after review.</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT PANEL: ScopeRadar, Findings, Brief, Checklist, Questions -->
+    <section class="panel panel-right" aria-label="Review Output">
+      <div id="emptyState" class="empty-state">
+        <h3>Paste a request and press <strong>Review Request</strong></h3>
+        <p>BriefReady extracts explicit details, quotes exact evidence, flags vague wording, and builds an editable brief, checklist, and ranked client questions without inventing unstated requirements.</p>
+      </div>
+
+      <div id="resultsContainer" class="hidden">
+        <!-- ScopeRadar Summary -->
+        <div class="scoperadar-card">
+          <div class="scoperadar-top">
+            <div>
+              <h2>2. ScopeRadar Completeness</h2>
+              <p id="criticalGapsText" class="muted"></p>
+            </div>
+            <div class="score-badge" id="overallScoreBadge">0%</div>
+          </div>
+          <div class="progress-track" aria-hidden="true">
+            <div id="overallProgressBar" class="progress-fill" style="width: 0%"></div>
+          </div>
+          <div id="categoryPills" class="category-pills"></div>
+        </div>
+
+        <!-- Tabs -->
+        <div class="tabs" role="tablist">
+          <button type="button" class="tab-btn active" data-tab="findings" role="tab" aria-selected="true">Findings <span id="findingsCount" class="count-pill">0</span></button>
+          <button type="button" class="tab-btn" data-tab="brief" role="tab" aria-selected="false">Editable Brief</button>
+          <button type="button" class="tab-btn" data-tab="checklist" role="tab" aria-selected="false">Checklist <span id="checklistCount" class="count-pill">0</span></button>
+          <button type="button" class="tab-btn" data-tab="questions" role="tab" aria-selected="false">Client Questions <span id="questionsCount" class="count-pill">0</span></button>
+        </div>
+
+        <!-- Tab 1: Findings -->
+        <div id="tab-findings" class="tab-panel active">
+          <div class="filter-bar">
+            <button type="button" class="filter-btn active" data-filter="all">All</button>
+            <button type="button" class="filter-btn" data-filter="Confirmed">Confirmed</button>
+            <button type="button" class="filter-btn" data-filter="Unclear">Unclear</button>
+            <button type="button" class="filter-btn" data-filter="Missing">Missing</button>
+          </div>
+          <div id="findingsList" class="cards-list"></div>
+          <div id="aiSuggestionsSection" class="ai-section hidden">
+            <h3>Optional AI Suggestions (Awaiting Human Review)</h3>
+            <div id="aiSuggestionsList" class="cards-list"></div>
+          </div>
+        </div>
+
+        <!-- Tab 2: Editable Brief -->
+        <div id="tab-brief" class="tab-panel hidden">
+          <div class="toolbar">
+            <span class="muted">Manual edits are tagged <strong>[user-provided]</strong>. Original text never changes.</span>
+            <div class="toolbar-actions">
+              <button type="button" id="copyBriefBtn" class="btn-secondary btn-sm">Copy Brief</button>
+              <button type="button" id="exportTxtBtn" class="btn-primary btn-sm">Export .txt</button>
+            </div>
+          </div>
+          <div id="briefFields" class="brief-form"></div>
+        </div>
+
+        <!-- Tab 3: Deliverables Checklist -->
+        <div id="tab-checklist" class="tab-panel hidden">
+          <div class="toolbar">
+            <span class="muted">Only confirmed positive deliverables appear here (exclusions stay separate).</span>
+            <button type="button" id="copyChecklistBtn" class="btn-secondary btn-sm">Copy Checklist</button>
+          </div>
+          <ul id="checklistItems" class="checklist"></ul>
+          <div class="add-item-row">
+            <input type="text" id="newChecklistInput" placeholder="Add manual deliverable (marked user-provided)..." />
+            <button type="button" id="addChecklistBtn" class="btn-secondary btn-sm">Add</button>
+          </div>
+        </div>
+
+        <!-- Tab 4: Client Questions + ClarifyLoop Lite -->
+        <div id="tab-questions" class="tab-panel hidden">
+          <div class="toolbar">
+            <span class="muted">Ranked High priority first (scope, cost, timing blockers).</span>
+            <button type="button" id="copyQuestionsBtn" class="btn-secondary btn-sm">Copy Questions</button>
+          </div>
+          <div id="questionsList" class="cards-list"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span><strong>Honest Limits:</strong> Exact quote matching confirms the words exist, not intent. Review findings before sending.</span>
+    <span id="nlpStatusText" class="muted">Engine: loading...</span>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
