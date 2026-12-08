@@ -23,9 +23,9 @@ Open `http://127.0.0.1:8000/` in your browser (or `http://127.0.0.1:8000/docs` f
 
 ## Running Tests & Labelled Evaluation
 ```bash
-python3 -m unittest discover -s tests -v
+python -m unittest discover -s tests -v
 ```
-- **Verified Results:** 6/6 test suites pass (including all 6 labelled test cases in `tests/labelled_requests.json`: clear+negation, ambiguous gym app, bakery exclusions/flexible budget, conflicting payments, unstated-assumptions check on `"Build an online store."`, and invalid input rejection).
+- **Verified Results:** 11/11 unit and regression tests pass (including all 6 labelled test cases in `tests/labelled_requests.json`: clear+negation, ambiguous gym app, bakery exclusions/flexible budget, conflicting payments with dual-quote EvidenceLock, unstated-assumptions check on `"Build an online store."`, Round 1 worked example `"Build a modern website quickly"` with High/Medium/Low question priorities, and invalid/boundary input rejection).
 
 ## Deployment (Render)
-Deploy as a single web service using `render.yaml` (`uvicorn app.main:app --host 0.0.0.0 --port $PORT`). Same-origin hosting eliminates CORS complexity.
+Deploy as a single web service using `render.yaml` (`uvicorn app.main:app --host 0.0.0.0 --port $PORT`). Same-origin hosting eliminates CORS complexity. See `docs/architecture.md`, `docs/ai_tools_used.md`, and `docs/contribution_log.md` for details.

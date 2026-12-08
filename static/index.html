@@ -1,157 +1,370 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BriefReady — Evidence-Backed Project Briefs | Team Quadstack</title>
+  <title>BriefReady — Requirements Clarity Workspace | Team QuadStack</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
+  <a href="#workspace" class="skip-link">Skip to analysis workspace</a>
+
+  <!-- Top Navigation -->
   <header class="topbar">
-    <div class="topbar-inner">
-      <div class="brand">
-        <span class="brand-badge">BriefReady</span>
-        <span class="brand-sub">Evidence-Backed Project Scoping &middot; Team Quadstack</span>
-      </div>
-      <div class="privacy-pill" title="Requests are processed in memory and never stored or logged">
-        No Storage &middot; Exact-Quote Verified
+    <div class="container topbar-inner">
+      <a href="#top" class="brand" aria-label="BriefReady Home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 11l3 3L22 4" />
+            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+          </svg>
+        </span>
+        <span class="brand-text">
+          <span class="brand-name">BriefReady</span>
+          <span class="brand-sub">Team QuadStack</span>
+        </span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#workspace" class="nav-link">Workspace</a>
+        <a href="#how-it-works" class="nav-link">How It Works</a>
+        <button type="button" id="navSampleBtn" class="nav-link nav-link-btn">Sample Analysis</button>
+      </nav>
+
+      <div class="topbar-actions">
+        <span class="privacy-pill" title="Requests are analysed in memory and never stored or logged on the server">
+          <span class="status-dot" aria-hidden="true"></span>
+          Zero Storage &middot; EvidenceLock
+        </span>
+        <button type="button" id="themeToggleBtn" class="btn-icon" aria-label="Toggle color theme" title="Switch light/dark theme">
+          <span id="themeIcon" aria-hidden="true">Dark</span>
+        </button>
+        <a href="#workspace" id="navAnalyzeCta" class="btn btn-primary btn-sm">Analyse a Request</a>
       </div>
     </div>
   </header>
 
-  <main class="workspace">
-    <!-- LEFT PANEL: Untouched Original Request + Evidence Highlighting -->
-    <section class="panel panel-left" aria-label="Original Request">
-      <div class="panel-header">
-        <h2>1. Original Client Request</h2>
-        <span id="charCount" class="muted">0 / 10,000</span>
-      </div>
-
-      <div class="sample-bar">
-        <span class="sample-label">Try a sample:</span>
-        <button type="button" class="btn-chip" data-sample="0">Restaurant Website</button>
-        <button type="button" class="btn-chip" data-sample="1">Gym App (Uber)</button>
-        <button type="button" class="btn-chip" data-sample="2">Bakery Logo</button>
-        <button type="button" class="btn-chip" data-sample="3">Conflict Test</button>
-      </div>
-
-      <label for="requestInput" class="sr-only">Paste project request</label>
-      <textarea
-        id="requestInput"
-        placeholder="Paste a client chat message or email here (e.g., 'Build a modern restaurant website with online booking. Budget is Rs 15,000. Deliver it ASAP. Online payments are not required.')"
-        maxlength="10000"
-      ></textarea>
-
-      <div class="action-row">
-        <button type="button" id="reviewBtn" class="btn-primary">Review Request</button>
-        <button type="button" id="clearBtn" class="btn-secondary">Clear</button>
-        <label class="ai-toggle" title="Optional AI proposes extra exact-quote candidates for human review; never overrides rules">
-          <input type="checkbox" id="useAiToggle" />
-          <span>Optional AI Mode</span>
-        </label>
-      </div>
-
-      <div id="errorBanner" class="banner banner-error hidden" role="alert"></div>
-      <div id="aiNoticeBanner" class="banner banner-info hidden" role="status"></div>
-
-      <div class="original-viewer-wrap">
-        <div class="viewer-header">
-          <h3>Untouched Original Text (Evidence Lock)</h3>
-          <span class="muted">Click any finding to highlight its exact quote</span>
-        </div>
-        <div id="originalViewer" class="original-viewer" tabindex="0">
-          <span class="placeholder-text">Your original request will appear here unchanged after review.</span>
+  <main id="top">
+    <!-- Hero / Introduction -->
+    <section class="hero" aria-labelledby="heroHeading">
+      <div class="container hero-inner">
+        <div class="hero-copy">
+          <p class="eyebrow">REQUIREMENTS CLARITY WORKSPACE</p>
+          <h1 id="heroHeading" class="hero-title">Turn vague project requests into clear, actionable briefs.</h1>
+          <p class="hero-desc">
+            BriefReady analyses a client's original request and organizes it into confirmed requirements, unclear statements, missing decisions and focused clarification questions — helping development teams align before writing code.
+          </p>
+          <div class="hero-actions">
+            <button type="button" id="heroAnalyzeBtn" class="btn btn-primary">Analyse a Request</button>
+            <button type="button" id="heroSampleBtn" class="btn btn-secondary">Explore Sample Analysis</button>
+          </div>
+          <ul class="trust-list" aria-label="Core guarantees">
+            <li>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+              Evidence-backed findings.
+            </li>
+            <li>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+              Clear requirement classification.
+            </li>
+            <li>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
+              No invented requirements.
+            </li>
+          </ul>
         </div>
       </div>
     </section>
 
-    <!-- RIGHT PANEL: ScopeRadar, Findings, Brief, Checklist, Questions -->
-    <section class="panel panel-right" aria-label="Review Output">
-      <div id="emptyState" class="empty-state">
-        <h3>Paste a request and press <strong>Review Request</strong></h3>
-        <p>BriefReady extracts explicit details, quotes exact evidence, flags vague wording, and builds an editable brief, checklist, and ranked client questions without inventing unstated requirements.</p>
-      </div>
-
-      <div id="resultsContainer" class="hidden">
-        <!-- ScopeRadar Summary -->
-        <div class="scoperadar-card">
-          <div class="scoperadar-top">
+    <!-- How It Works -->
+    <section id="how-it-works" class="how-section" aria-labelledby="howHeading">
+      <div class="container">
+        <div class="how-header">
+          <h2 id="howHeading" class="section-kicker">HOW IT WORKS</h2>
+        </div>
+        <div class="how-grid">
+          <article class="how-step">
+            <span class="step-num">01</span>
             <div>
-              <h2>2. ScopeRadar Completeness</h2>
-              <p id="criticalGapsText" class="muted"></p>
+              <h3>Submit the Request</h3>
+              <p>Paste the original client message or project description.</p>
             </div>
-            <div class="score-badge" id="overallScoreBadge">0%</div>
-          </div>
-          <div class="progress-track" aria-hidden="true">
-            <div id="overallProgressBar" class="progress-fill" style="width: 0%"></div>
-          </div>
-          <div id="categoryPills" class="category-pills"></div>
+          </article>
+          <article class="how-step">
+            <span class="step-num">02</span>
+            <div>
+              <h3>Analyse the Requirements</h3>
+              <p>Identify what is explicitly stated, what is unclear and what decisions are missing.</p>
+            </div>
+          </article>
+          <article class="how-step">
+            <span class="step-num">03</span>
+            <div>
+              <h3>Prepare the Project Brief</h3>
+              <p>Use structured findings and focused questions to align with the client.</p>
+            </div>
+          </article>
         </div>
+      </div>
+    </section>
 
-        <!-- Tabs -->
-        <div class="tabs" role="tablist">
-          <button type="button" class="tab-btn active" data-tab="findings" role="tab" aria-selected="true">Findings <span id="findingsCount" class="count-pill">0</span></button>
-          <button type="button" class="tab-btn" data-tab="brief" role="tab" aria-selected="false">Editable Brief</button>
-          <button type="button" class="tab-btn" data-tab="checklist" role="tab" aria-selected="false">Checklist <span id="checklistCount" class="count-pill">0</span></button>
-          <button type="button" class="tab-btn" data-tab="questions" role="tab" aria-selected="false">Client Questions <span id="questionsCount" class="count-pill">0</span></button>
-        </div>
-
-        <!-- Tab 1: Findings -->
-        <div id="tab-findings" class="tab-panel active">
-          <div class="filter-bar">
-            <button type="button" class="filter-btn active" data-filter="all">All</button>
-            <button type="button" class="filter-btn" data-filter="Confirmed">Confirmed</button>
-            <button type="button" class="filter-btn" data-filter="Unclear">Unclear</button>
-            <button type="button" class="filter-btn" data-filter="Missing">Missing</button>
+    <!-- Side-by-Side Analysis Workspace -->
+    <section id="workspace" class="workspace-section" aria-label="Analysis Workspace">
+      <div class="container workspace-grid">
+        <!-- LEFT PANEL: Client Request & EvidenceLock Source Viewer -->
+        <section class="panel panel-left" aria-labelledby="leftPanelTitle">
+          <div class="panel-header">
+            <div>
+              <h2 id="leftPanelTitle">1. Original Client Request</h2>
+              <p class="panel-subtitle">Paste raw client emails, chat messages, or notes. Original text is never altered.</p>
+            </div>
+            <span id="charCount" class="char-counter" aria-live="polite">0 / 10,000</span>
           </div>
-          <div id="findingsList" class="cards-list"></div>
-          <div id="aiSuggestionsSection" class="ai-section hidden">
-            <h3>Optional AI Suggestions (Awaiting Human Review)</h3>
-            <div id="aiSuggestionsList" class="cards-list"></div>
-          </div>
-        </div>
 
-        <!-- Tab 2: Editable Brief -->
-        <div id="tab-brief" class="tab-panel hidden">
-          <div class="toolbar">
-            <span class="muted">Manual edits are tagged <strong>[user-provided]</strong>. Original text never changes.</span>
-            <div class="toolbar-actions">
-              <button type="button" id="copyBriefBtn" class="btn-secondary btn-sm">Copy Brief</button>
-              <button type="button" id="exportTxtBtn" class="btn-primary btn-sm">Export .txt</button>
+          <div class="sample-bar" role="group" aria-label="Sample project requests">
+            <span class="sample-label">Samples:</span>
+            <button type="button" class="btn-chip" data-sample="0">Restaurant Website</button>
+            <button type="button" class="btn-chip" data-sample="1">Gym App (Uber)</button>
+            <button type="button" class="btn-chip" data-sample="2">Bakery Logo</button>
+            <button type="button" class="btn-chip" data-sample="3">Conflict Test</button>
+          </div>
+
+          <div class="editor-wrap">
+            <label for="requestInput" class="sr-only">Original client project request</label>
+            <textarea
+              id="requestInput"
+              rows="6"
+              placeholder="Paste a client message here (e.g., 'Build a modern restaurant website with online booking. Budget is Rs 15,000. Deliver it ASAP. Online payments are not required.')"
+              maxlength="10000"
+            ></textarea>
+            <div class="editor-hint">Tip: Press <kbd>Ctrl</kbd> + <kbd>Enter</kbd> to review. Minimum 5 characters.</div>
+          </div>
+
+          <div class="action-row">
+            <div class="action-buttons">
+              <button type="button" id="reviewBtn" class="btn btn-primary">
+                <span class="btn-spinner hidden" id="reviewSpinner" aria-hidden="true"></span>
+                <span id="reviewBtnText">Review Request</span>
+              </button>
+              <button type="button" id="clearBtn" class="btn btn-secondary">Clear</button>
+            </div>
+
+            <label class="ai-toggle" for="useAiToggle" title="Optional server-side AI proposes extra exact-quote candidates for human review. Never overrides deterministic rules.">
+              <input type="checkbox" id="useAiToggle" />
+              <span class="ai-toggle-label">
+                <span>Optional AI Suggestions</span>
+                <small id="aiConfigHint">Server-side only &middot; requires review</small>
+              </span>
+            </label>
+          </div>
+
+          <div id="staleBanner" class="banner banner-warning hidden" role="status">
+            Request text changed since last review. Click <strong>Review Request</strong> to refresh findings.
+          </div>
+          <div id="errorBanner" class="banner banner-error hidden" role="alert"></div>
+          <div id="aiNoticeBanner" class="banner banner-info hidden" role="status"></div>
+
+          <!-- EvidenceLock Viewer -->
+          <div class="evidencelock-panel">
+            <div class="evidencelock-header">
+              <div class="evidencelock-title">
+                <span class="lock-badge" aria-hidden="true">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                </span>
+                <div>
+                  <h3>EvidenceLock &mdash; Source Text</h3>
+                  <p class="muted-xs">Click any finding on the right to highlight and verify its exact quotation.</p>
+                </div>
+              </div>
+              <span id="evidenceMatchStatus" class="status-pill status-neutral">Waiting for review</span>
+            </div>
+
+            <div id="originalViewer" class="original-viewer" tabindex="0" aria-label="Untouched original request viewer">
+              <span class="placeholder-text">Your untouched original request will appear here after review, locked against character offsets.</span>
+            </div>
+
+            <div id="evidenceInspector" class="evidence-inspector hidden" aria-live="polite">
+              <div class="inspector-top">
+                <span id="inspectorLabel" class="badge"></span>
+                <span id="inspectorOffset" class="mono-tag"></span>
+              </div>
+              <div class="inspector-quote-wrap">
+                <span class="inspector-kicker">Source Quotation</span>
+                <blockquote id="inspectorQuote" class="inspector-quote"></blockquote>
+              </div>
+              <div class="inspector-meta">
+                <div>
+                  <span class="inspector-kicker">Explanation</span>
+                  <p id="inspectorExplanation"></p>
+                </div>
+                <div>
+                  <span class="inspector-kicker">Recommended Action</span>
+                  <p id="inspectorAction"></p>
+                </div>
+              </div>
             </div>
           </div>
-          <div id="briefFields" class="brief-form"></div>
-        </div>
+        </section>
 
-        <!-- Tab 3: Deliverables Checklist -->
-        <div id="tab-checklist" class="tab-panel hidden">
-          <div class="toolbar">
-            <span class="muted">Only confirmed positive deliverables appear here (exclusions stay separate).</span>
-            <button type="button" id="copyChecklistBtn" class="btn-secondary btn-sm">Copy Checklist</button>
+        <!-- RIGHT PANEL: ScopeRadar, Findings, Brief, Checklist, Client Questions -->
+        <section class="panel panel-right" aria-label="Analysis Results">
+          <div id="emptyState" class="empty-state">
+            <div class="empty-icon" aria-hidden="true">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"/>
+                <path d="M12 16v-4"/>
+                <path d="M12 8h.01"/>
+              </svg>
+            </div>
+            <h3>Ready to analyse a client request</h3>
+            <p>
+              Paste a project message on the left and press <strong>Review Request</strong>, or choose a sample request above to inspect EvidenceLock verification, ScopeRadar coverage, and ClarifyLoop Lite.
+            </p>
           </div>
-          <ul id="checklistItems" class="checklist"></ul>
-          <div class="add-item-row">
-            <input type="text" id="newChecklistInput" placeholder="Add manual deliverable (marked user-provided)..." />
-            <button type="button" id="addChecklistBtn" class="btn-secondary btn-sm">Add</button>
-          </div>
-        </div>
 
-        <!-- Tab 4: Client Questions + ClarifyLoop Lite -->
-        <div id="tab-questions" class="tab-panel hidden">
-          <div class="toolbar">
-            <span class="muted">Ranked High priority first (scope, cost, timing blockers).</span>
-            <button type="button" id="copyQuestionsBtn" class="btn-secondary btn-sm">Copy Questions</button>
+          <div id="loadingState" class="loading-state hidden" aria-live="polite">
+            <div class="loading-bar"></div>
+            <p>Analysing request against EvidenceLock rules and ScopeRadar categories&hellip;</p>
           </div>
-          <div id="questionsList" class="cards-list"></div>
-        </div>
+
+          <div id="resultsContainer" class="hidden">
+            <!-- ScopeRadar Completeness Card -->
+            <div class="scoperadar-card">
+              <div class="scoperadar-top">
+                <div>
+                  <span class="section-kicker-sm">2. SCOPERADAR COVERAGE</span>
+                  <h2>Decision Coverage Across 8 Categories</h2>
+                  <p id="criticalGapsText" class="gaps-summary"></p>
+                </div>
+                <div class="score-box">
+                  <span class="score-value" id="overallScoreBadge">0%</span>
+                  <span class="score-caption">Coverage</span>
+                </div>
+              </div>
+
+              <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="overallProgressWrap">
+                <div id="overallProgressBar" class="progress-fill" style="width: 0%"></div>
+              </div>
+
+              <div id="categoryGrid" class="category-grid"></div>
+
+              <details class="radar-methodology">
+                <summary>How ScopeRadar calculates category scores</summary>
+                <p>
+                  Each of the 8 decision categories is scored deterministically from its findings:
+                  <strong>Complete (100)</strong> when at least one detail is confirmed with zero unclear or missing items;
+                  <strong>Partial</strong> when stated details exist alongside gaps (<strong>60</strong> if confirmed with unclear wording, <strong>40</strong> if confirmed with missing items, <strong>25</strong> if only unclear statements exist);
+                  and <strong>Missing (0)</strong> when nothing is stated. The overall percentage is the arithmetic mean across all 8 categories and reflects stated decision coverage, not objective project feasibility.
+                </p>
+              </details>
+            </div>
+
+            <!-- Workspace Tabs -->
+            <div class="tabs" role="tablist" aria-label="Analysis output sections">
+              <button type="button" class="tab-btn active" data-tab="findings" role="tab" aria-selected="true" aria-controls="tab-findings" id="tabBtn-findings">
+                Findings <span id="findingsCount" class="count-pill">0</span>
+              </button>
+              <button type="button" class="tab-btn" data-tab="brief" role="tab" aria-selected="false" aria-controls="tab-brief" id="tabBtn-brief">
+                Editable Brief
+              </button>
+              <button type="button" class="tab-btn" data-tab="checklist" role="tab" aria-selected="false" aria-controls="tab-checklist" id="tabBtn-checklist">
+                Checklist <span id="checklistCount" class="count-pill">0</span>
+              </button>
+              <button type="button" class="tab-btn" data-tab="questions" role="tab" aria-selected="false" aria-controls="tab-questions" id="tabBtn-questions">
+                Client Questions <span id="questionsCount" class="count-pill">0</span>
+              </button>
+            </div>
+
+            <!-- Tab 1: Findings -->
+            <div id="tab-findings" class="tab-panel active" role="tabpanel" aria-labelledby="tabBtn-findings">
+              <div class="filter-bar" role="group" aria-label="Filter findings by status">
+                <button type="button" class="filter-btn active" data-filter="all">All <span id="filterCount-all" class="filter-count">0</span></button>
+                <button type="button" class="filter-btn" data-filter="Confirmed">Confirmed <span id="filterCount-Confirmed" class="filter-count">0</span></button>
+                <button type="button" class="filter-btn" data-filter="Unclear">Unclear <span id="filterCount-Unclear" class="filter-count">0</span></button>
+                <button type="button" class="filter-btn" data-filter="Missing">Missing <span id="filterCount-Missing" class="filter-count">0</span></button>
+              </div>
+
+              <div id="findingsList" class="cards-list"></div>
+
+              <div id="aiSuggestionsSection" class="ai-section hidden">
+                <div class="ai-section-header">
+                  <div>
+                    <h3>Optional AI Suggestions</h3>
+                    <p class="muted-xs">Verified against exact original quotes. Requires human review and never overrides deterministic rules.</p>
+                  </div>
+                  <span class="badge badge-ai">Needs Review</span>
+                </div>
+                <div id="aiSuggestionsList" class="cards-list"></div>
+              </div>
+            </div>
+
+            <!-- Tab 2: Editable Brief -->
+            <div id="tab-brief" class="tab-panel hidden" role="tabpanel" aria-labelledby="tabBtn-brief">
+              <div class="toolbar">
+                <span class="toolbar-note">Manual edits and ClarifyLoop answers are tagged <strong>user-provided</strong>. Source text remains locked.</span>
+                <div class="toolbar-actions">
+                  <button type="button" id="copyBriefBtn" class="btn btn-secondary btn-sm">Copy Brief</button>
+                  <button type="button" id="exportTxtBtn" class="btn btn-secondary btn-sm">Export .txt</button>
+                  <button type="button" id="exportMdBtn" class="btn btn-secondary btn-sm">Export .md</button>
+                  <button type="button" id="exportPdfBtn" class="btn btn-primary btn-sm">Export PDF</button>
+                </div>
+              </div>
+              <div id="briefFields" class="brief-editor"></div>
+              <div id="openItemsBox" class="open-items-box hidden">
+                <h4>Open Items &amp; Unresolved Decisions</h4>
+                <ul id="openItemsList"></ul>
+              </div>
+            </div>
+
+            <!-- Tab 3: Deliverables Checklist -->
+            <div id="tab-checklist" class="tab-panel hidden" role="tabpanel" aria-labelledby="tabBtn-checklist">
+              <div class="toolbar">
+                <div>
+                  <span class="toolbar-note">Strictly confirmed positive deliverables. Exclusions stay separate.</span>
+                  <div id="checklistProgress" class="muted-xs"></div>
+                </div>
+                <button type="button" id="copyChecklistBtn" class="btn btn-secondary btn-sm">Copy Checklist</button>
+              </div>
+              <ul id="checklistItems" class="checklist"></ul>
+              <div class="add-item-row">
+                <label for="newChecklistInput" class="sr-only">Add manual deliverable</label>
+                <input type="text" id="newChecklistInput" placeholder="Add manual deliverable (tagged user-provided)..." maxlength="300" />
+                <button type="button" id="addChecklistBtn" class="btn btn-secondary btn-sm">Add Item</button>
+              </div>
+              <div id="checklistError" class="inline-error hidden" role="alert"></div>
+            </div>
+
+            <!-- Tab 4: Client Questions + ClarifyLoop Lite -->
+            <div id="tab-questions" class="tab-panel hidden" role="tabpanel" aria-labelledby="tabBtn-questions">
+              <div class="toolbar">
+                <span class="toolbar-note">Prioritized High &rarr; Medium &rarr; Low. Apply client answers via ClarifyLoop Lite without modifying original evidence.</span>
+                <button type="button" id="copyQuestionsBtn" class="btn btn-secondary btn-sm">Copy Questions</button>
+              </div>
+              <div id="questionsList" class="cards-list"></div>
+            </div>
+          </div>
+        </section>
       </div>
     </section>
   </main>
 
   <footer class="footer">
-    <span><strong>Honest Limits:</strong> Exact quote matching confirms the words exist, not intent. Review findings before sending.</span>
-    <span id="nlpStatusText" class="muted">Engine: loading...</span>
+    <div class="container footer-inner">
+      <div class="footer-note">
+        <strong>Analysis Limitations:</strong> Exact quote matching verifies that phrases appear verbatim in the request, not unspoken client intent. Always review findings before client sign-off.
+      </div>
+      <div class="footer-meta">
+        <span>Zero server-side storage</span>
+        <span aria-hidden="true">&middot;</span>
+        <span id="nlpStatusText">Engine: checking&hellip;</span>
+      </div>
+    </div>
   </footer>
+
+  <div id="toastBanner" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script src="/static/app.js"></script>
 </body>

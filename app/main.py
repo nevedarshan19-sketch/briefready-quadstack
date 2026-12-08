@@ -85,6 +85,8 @@ async def health_check() -> dict:
         "spacy_active": nlp_helper.spacy_active,
         "nlp_engine": nlp_helper.nlp_engine,
         "ai_configured": bool(settings.AI_API_KEY),
+        "ai_provider": settings.AI_PROVIDER,
+        "ai_model": settings.AI_MODEL,
         "max_request_chars": settings.MAX_REQUEST_CHARS,
         "stores_requests": settings.STORE_REQUESTS,
     }
@@ -193,6 +195,14 @@ async def clarify_question(payload: ClarifyRequest) -> dict:
             detail=ErrorResponse(
                 error_code="EMPTY_ANSWER",
                 message="Client answer cannot be empty.",
+            ).dict(),
+        )
+    if len(answer) > 2000:
+        raise HTTPException(
+            status_code=413,
+            detail=ErrorResponse(
+                error_code="ANSWER_TOO_LARGE",
+                message="Client answer exceeds the 2,000-character limit.",
             ).dict(),
         )
     return {

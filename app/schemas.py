@@ -34,6 +34,7 @@ class FindingSource(str, Enum):
 class QuestionPriority(str, Enum):
     HIGH = "High"
     MEDIUM = "Medium"
+    LOW = "Low"
 
 
 class CategoryStatus(str, Enum):
@@ -72,6 +73,10 @@ class Finding(BaseModel):
     title: str
     detail: str
     evidence: Optional[EvidenceSpan] = None
+    additional_evidence: List[EvidenceSpan] = Field(
+        default_factory=list,
+        description="Additional exact source spans (e.g., contrasting quotes in a conflict)",
+    )
     source: FindingSource = FindingSource.RULES
     needs_review: bool = False
     reason: Optional[str] = None

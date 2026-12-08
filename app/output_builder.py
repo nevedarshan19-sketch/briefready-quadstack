@@ -95,8 +95,12 @@ def build_outputs(
 
     brief.open_items = open_items
 
-    # Sort questions: High priority first, then Medium
-    priority_order = {QuestionPriority.HIGH: 0, QuestionPriority.MEDIUM: 1}
-    sorted_questions = sorted(questions, key=lambda q: priority_order.get(q.priority, 2))
+    # Sort questions: High priority first, then Medium, then Low
+    priority_order = {
+        QuestionPriority.HIGH: 0,
+        QuestionPriority.MEDIUM: 1,
+        QuestionPriority.LOW: 2,
+    }
+    sorted_questions = sorted(questions, key=lambda q: priority_order.get(q.priority, 3))
 
     return brief, checklist, sorted_questions

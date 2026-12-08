@@ -45,15 +45,38 @@ UNCERTAINTY_RE = re.compile(
 )
 
 
-def _clause_window(text: str, start: int, end: int, left: int = 40, right: int = 40) -> str:
-    raw_left = text[max(0, start - left) : start]
-    raw_right = text[end : min(len(text), end + right)]
+def _clause_bounds(text: str, start: int, end: int, left: int = 50, right: int = 50) -> Tuple[int, int]:
+    """Return (c_start, c_end) clipped at sentence boundaries around [start:end]."""
+    c_start = max(0, start - left)
+    c_end = min(len(text), end + right)
+    left_slice = text[c_start:start]
+    right_slice = text[end:c_end]
     for sep in (".", "!", "?", ";", "\n"):
-        if sep in raw_left:
-            raw_left = raw_left.rsplit(sep, 1)[-1]
-        if sep in raw_right:
-            raw_right = raw_right.split(sep, 1)[0]
-    return (raw_left + text[start:end] + raw_right).lower()
+        idx_l = left_slice.rfind(sep)
+        if idx_l != -1:
+            c_start = max(c_start, start - (len(left_slice) - idx_l - 1))
+        idx_r = right_slice.find(sep)
+        if idx_r != -1:
+            c_end = min(c_end, end + idx_r)
+    return c_start, c_end
+
+
+def _clause_window(text: str, start: int, end: int, left: int = 40, right: int = 40) -> str:
+    c_start, c_end = _clause_bounds(text, start, end, left, right)
+    return text[c_start:c_end].lower()
+
+
+def _expand_conflict_span(original_text: str, m: re.Match) -> EvidenceSpan:
+    """Expand a conflicting match to include its immediate directive verb in the same clause."""
+    c_start, _ = _clause_bounds(original_text, m.start(), m.end(), left=35, right=20)
+    prefix = original_text[c_start : m.start()]
+    verb_match = re.search(
+        r"\b(?:include|add|enable|with|support|require|need|want|remove|exclude|skip|without|no|don't|do\s+not|not)\b(?:\s+[a-z']+){0,2}\s+$",
+        prefix,
+        re.IGNORECASE,
+    )
+    span_start = c_start + verb_match.start() if verb_match else m.start()
+    return _evidence_lock_span(original_text, span_start, m.end())
 
 
 def _evidence_lock_span(original_text: str, start: int, end: int) -> EvidenceSpan:
@@ -177,8 +200,17 @@ def analyze_request(
         span = _evidence_lock_span(original_text, first_m.start(), first_m.end())
 
         if len(unique_states) > 1:
-            # Conflict detected -> Unclear
-            used_spans.append((span.start, span.end))
+            # Conflict detected -> Unclear, preserving exact spans for contrasting statements
+            spans_by_state: Dict[str, EvidenceSpan] = {}
+            for m, st in states:
+                if st not in spans_by_state:
+                    spans_by_state[st] = _expand_conflict_span(original_text, m)
+            ordered_spans = list(spans_by_state.values())
+            primary_span = ordered_spans[0]
+            extra_spans = ordered_spans[1:]
+            for sp in ordered_spans:
+                used_spans.append((sp.start, sp.end))
+            quoted_list = " vs. ".join(f'"{sp.quote}"' for sp in ordered_spans)
             findings.append(
                 Finding(
                     id=next_fid(),
@@ -186,8 +218,9 @@ def analyze_request(
                     label=FindingLabel.UNCLEAR,
                     polarity=FindingPolarity.UNKNOWN,
                     title=f"Conflicting statements for {feat_title}",
-                    detail=f"Conflicting instructions around '{span.quote}'",
-                    evidence=span,
+                    detail=f"Conflicting instructions detected: {quoted_list}",
+                    evidence=primary_span,
+                    additional_evidence=extra_spans,
                     needs_review=True,
                     reason="Both inclusion and exclusion/uncertainty detected in the request.",
                 )
@@ -198,18 +231,24 @@ def analyze_request(
                     priority=QuestionPriority.HIGH,
                     category="Features & Scope",
                     question=f"Should {feat_title.lower()} be included or excluded?",
-                    why_it_matters="The request contains conflicting instructions on this feature.",
+                    why_it_matters=f"The request contains conflicting statements ({quoted_list}).",
                     blocks=["scope", "cost"],
                 )
             )
         elif first_state == "excluded":
+            c_start, c_end = _clause_bounds(original_text, first_m.start(), first_m.end(), left=40, right=40)
+            local_clause = original_text[c_start:c_end]
             neg_clause = re.search(
-                rf"(?:do\s+not|don't|without|no)\s+{pat}|{pat}\s+(?:are|is)?\s*(?:not\s+required|not\s+needed|excluded)",
-                original_text,
+                rf"(?:do\s+not|don't|dont|without|no|never|exclude|excluding|remove|skip)\s+(?:need\s+|include\s+)?{pat}|{pat}\s+(?:are|is)?\s*(?:not\s+required|not\s+needed|excluded|removed)",
+                local_clause,
                 re.IGNORECASE,
             )
             if neg_clause:
-                span = _evidence_lock_span(original_text, neg_clause.start(), neg_clause.end())
+                span = _evidence_lock_span(
+                    original_text,
+                    c_start + neg_clause.start(),
+                    c_start + neg_clause.end(),
+                )
             used_spans.append((span.start, span.end))
             findings.append(
                 Finding(
@@ -319,6 +358,37 @@ def analyze_request(
             )
         )
 
+    # Flag missing authentication/user roles only for interactive/transactional software
+    if re.search(
+        r"\b(?:app|application|platform|dashboard|portal|online\s+store|e-commerce|booking)\b",
+        original_text,
+        re.IGNORECASE,
+    ) and not re.search(
+        r"\b(?:login|accounts?|sign\s*up|auth(?:entication)?|roles?|admin|guest\s+checkout)\b",
+        original_text,
+        re.IGNORECASE,
+    ):
+        findings.append(
+            Finding(
+                id=next_fid(),
+                category="Features & Scope",
+                label=FindingLabel.MISSING,
+                polarity=FindingPolarity.UNKNOWN,
+                title="User accounts, login, and permission roles not stated",
+                detail="To be confirmed",
+            )
+        )
+        questions.append(
+            ClientQuestion(
+                id=next_qid(),
+                priority=QuestionPriority.MEDIUM,
+                category="Features & Scope",
+                question="Will users need login/accounts or distinct roles (e.g., customer vs. admin)?",
+                why_it_matters="Authentication and user roles affect architecture, security, and effort.",
+                blocks=["scope", "cost"],
+            )
+        )
+
     # ------------------------------------------------------------------
     # 3. Design & References + Design Exclusions
     # ------------------------------------------------------------------
@@ -343,14 +413,19 @@ def analyze_request(
 
     vague_design_matches = list(
         re.finditer(
-            r"\b(modern|simple|fast|clean|minimal|minimalist|sleek|professional|attractive)\b",
+            r"\b(modern|simple|fast|clean|minimal|minimalist|sleek|professional|attractive|user[- ]friendly|intuitive|scalable|best[- ]in[- ]class|world[- ]class)\b",
             original_text,
             re.IGNORECASE,
         )
     )
     if vague_design_matches:
-        for vm in vague_design_matches[:3]:
+        seen_vague = set()
+        added_vague = 0
+        for vm in vague_design_matches:
             span = _evidence_lock_span(original_text, vm.start(), vm.end())
+            if span.quote.lower() in seen_vague:
+                continue
+            seen_vague.add(span.quote.lower())
             findings.append(
                 Finding(
                     id=next_fid(),
@@ -358,11 +433,15 @@ def analyze_request(
                     label=FindingLabel.UNCLEAR,
                     polarity=FindingPolarity.UNKNOWN,
                     title=f"Subjective term: '{span.quote}'",
-                    detail=f"'{span.quote}' needs concrete examples or metrics",
+                    detail=f"'{span.quote}' cannot be verified objectively without concrete examples, references, or target metrics.",
                     evidence=span,
                     needs_review=True,
+                    reason="Subjective wording requires client examples or measurable criteria.",
                 )
             )
+            added_vague += 1
+            if added_vague >= 4:
+                break
         questions.append(
             ClientQuestion(
                 id=next_qid(),
@@ -439,7 +518,7 @@ def analyze_request(
             )
     else:
         flex_budget = re.search(
-            r"\bbudget\s+(?:is\s+)?(?:flexible|open|tbd|negotiable)\b",
+            r"\bbudget\s+(?:is\s+)?(?:flexible|open|tbd|negotiable)\b|\b(?:affordable|budget[- ]friendly|cheap|cost[- ]effective|low[- ]cost)\b",
             original_text,
             re.IGNORECASE,
         )
@@ -451,10 +530,11 @@ def analyze_request(
                     category="Budget",
                     label=FindingLabel.UNCLEAR,
                     polarity=FindingPolarity.UNKNOWN,
-                    title="Unclear budget (no amount given)",
-                    detail=span.quote,
+                    title=f"Unclear budget wording: '{span.quote}'",
+                    detail=f"'{span.quote}' does not specify a concrete currency amount or range.",
                     evidence=span,
                     needs_review=True,
+                    reason="Subjective budget wording requires a numeric range to scope deliverables.",
                 )
             )
         else:
@@ -628,7 +708,7 @@ def analyze_request(
         questions.append(
             ClientQuestion(
                 id=next_qid(),
-                priority=QuestionPriority.MEDIUM,
+                priority=QuestionPriority.LOW,
                 category="Acceptance Criteria",
                 question="What counts as done (hosting, file formats, number of revisions) before final sign-off?",
                 why_it_matters="Prevents scope creep and disputes at handover.",

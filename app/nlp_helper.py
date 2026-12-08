@@ -45,7 +45,7 @@ class LightNlpHelper:
         re.IGNORECASE,
     )
     DATE_PATTERN = re.compile(
-        r"\b(?:\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}(?:,?\s*\d{4})?|(?:by\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|next\s+(?:week|month)|this\s+(?:week|friday)|in\s+\d+\s+(?:days?|weeks?|months?)|asap|soon)\b",
+        r"\b(?:\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}(?:,?\s*\d{4})?|(?:by\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|next\s+(?:week|month)|this\s+(?:week|friday)|in\s+\d+\s+(?:days?|weeks?|months?)|asap|soon|quickly|urgent|immediately)\b",
         re.IGNORECASE,
     )
 
