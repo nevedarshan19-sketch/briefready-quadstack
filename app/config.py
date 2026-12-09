@@ -17,7 +17,7 @@ class Settings:
     # Optional AI configuration (server-side only; never exposed to browser)
     AI_PROVIDER: str = os.getenv("BRIEFREADY_AI_PROVIDER", "gemini").strip().lower()
     AI_API_KEY: str = os.getenv("BRIEFREADY_AI_API_KEY", "")
-    AI_MODEL: str = os.getenv("BRIEFREADY_AI_MODEL", "gemini-2.5-flash")
+    AI_MODEL: str = os.getenv("BRIEFREADY_AI_MODEL", "gemini-3.5-flash-lite")
     AI_BASE_URL: str = os.getenv("BRIEFREADY_AI_BASE_URL", "")
     AI_TIMEOUT_SECONDS: float = float(os.getenv("BRIEFREADY_AI_TIMEOUT", "8.0"))
 

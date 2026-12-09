@@ -11,7 +11,7 @@ In accordance with hackathon transparency rules, this document lists all AI tool
 ## 2. Optional Runtime AI Integration (`app/ai_step.py`)
 - BriefReady runs **100% deterministically without any AI API key**.
 - When the user enables **Optional AI Suggestions** (`use_ai=true`) and the server has `BRIEFREADY_AI_API_KEY` configured:
-  - **Supported Providers:** Google Gemini (default `gemini-2.5-flash`), OpenAI (`BRIEFREADY_AI_PROVIDER=openai`), and Anthropic (`BRIEFREADY_AI_PROVIDER=anthropic`), invoked strictly server-side.
+  - **Supported Providers:** Google Gemini (default `gemini-3.5-flash-lite`), OpenAI (`BRIEFREADY_AI_PROVIDER=openai`), and Anthropic (`BRIEFREADY_AI_PROVIDER=anthropic`), invoked strictly server-side.
   - **EvidenceLock Gate:** Every AI candidate must carry an exact verbatim `quote` present in `original_text`. Hallucinated or non-matching quotes are discarded by `validate_ai_candidate()`.
   - **Non-Overriding Queue & Safe Fallback:** Validated candidates appear separately in `ai_suggestions` (`needs_review: true`) and never alter deterministic `findings`, `checklist`, or `scope_radar` scores. If no key is set or the provider errors/times out, the API sets `ai_status: "fallback_to_rules"` and returns the rule-based analysis cleanly.
 
