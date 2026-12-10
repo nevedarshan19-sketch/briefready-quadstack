@@ -132,7 +132,7 @@ Mention the repo, the testing report, and the deployment checklist.
   "original_text": "We need a customer portal for patients. The portal must support user profiles. Patients should not have profiles.",
   "clarifications": [
     {
-      "question_id": "q_1",
+      "question_id": "<contradiction question id from the review response>",
       "question_category": "Functional Requirements",
       "question_text": "Please confirm the final decision about 'profile': include it or exclude it?",
       "client_answer": "Include user profiles for patients"
@@ -141,4 +141,4 @@ Mention the repo, the testing report, and the deployment checklist.
 }
 ```
 
-> Replace `q_1` with the id returned by `/api/review`.
+> Using the fallback request above, the contradiction question is `q_3`; copy the exact `id` from `/api/review` rather than assuming an index.

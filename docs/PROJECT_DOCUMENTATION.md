@@ -157,6 +157,25 @@ Static assets are same-origin, so there is no CORS configuration. Health check: 
 
 Verification steps and expected results are in `docs/deployment_checklist.md`. Free instances sleep after inactivity; the first request may take 30–60 seconds.
 
+### 7.1 Live deployment verification (10 December 2026)
+
+The checks below were executed against the live URL on commit `f905f5d`:
+
+| Check | Observed result |
+| --- | --- |
+| `GET /` and `GET /api/health` | `200` / `200`, `status: ok`, `stores_requests: false` |
+| Static `app.js` and `styles.css` | `200` / `200` |
+| ScopeRadar categories / weight sum | `8` / `100` |
+| Overall score consistency | `36 = round(Σ score × weight / 100)` |
+| Negated feature routing | `online payments` in exclusions, absent from checklist |
+| EvidenceLock on review findings | `0` violations |
+| Conflict detection | one Unclear finding with two exact spans |
+| Generalized contradiction | detected on `profile` with two exact spans from different sentences |
+| ClarifyLoop | `original_text_unchanged: true`, budget `Rs 20,000`, score `15 → 22`, version `1` |
+| Validation codes | short `400`, empty `422`, blank clarify `400`, no clarify `400` |
+| Secret exposure | none in `static/app.js` or `/api/health` |
+| Optional AI | `ai_status: active`, 3 suggestions, all quotes exact, `needs_review: true` |
+
 ---
 
 ## 8. Privacy, security, and responsible design

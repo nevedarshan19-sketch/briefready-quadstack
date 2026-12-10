@@ -174,9 +174,13 @@ Confirm:
 Record the deploy commit and timestamp here when verifying:
 
 ```
-Commit:        <sha>
-Verified at:   <UTC timestamp>
-Verified by:   <name>
-Result:        PASS / FAIL
-Notes:         <cold start, AI status, etc.>
+Commit:        f905f5d
+Verified at:   2026-12-10T17:52Z (approx.)
+Verified by:   QuadStack release check
+Result:        PASS
+Notes:         /, /api/health, static assets 200; 8 weighted categories (sum 100);
+               negated payments excluded; 0 EvidenceLock violations; conflict + generalized
+               contradiction both detected with exact dual spans; clarify preserved original
+               text and moved score 15 -> 22; validation codes 400/422/400/400;
+               no secret in bundle; optional AI active with 3 exact-quote suggestions.
 ```
