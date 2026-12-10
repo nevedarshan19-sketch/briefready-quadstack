@@ -69,12 +69,12 @@ Measured sample scores (deterministic rules):
 
 | Sample | Score | Findings | Checklist | Questions |
 | --- | ---: | ---: | ---: | ---: |
-| `restaurant_website` | 40 | 13 | 2 | 9 |
+| `restaurant_website` | 36 | 13 | 2 | 9 |
 | `gym_app` | 41 | 13 | 1 | 10 |
-| `bakery_branding` | 51 | 12 | 3 | 7 |
-| `conflict_store` | 27 | 12 | 2 | 10 |
+| `bakery_branding` | 50 | 12 | 3 | 7 |
+| `conflict_store` | 25 | 12 | 2 | 10 |
 | `tech_and_privacy` | 70 | 11 | 2 | 4 |
-| `long_contradiction` | 22 | 13 | 1 | 11 |
+| `long_contradiction` | 15 | 13 | 1 | 11 |
 
 The scores differ by design: more business categories are covered when the request states users, stack/integrations, privacy, budget, and timeline.
 
@@ -84,14 +84,14 @@ For each sample, the first priority question was answered with `"Confirmed by cl
 
 | Sample | Score before | Score after | Δ | Questions resolved | Original text unchanged |
 | --- | ---: | ---: | ---: | ---: | --- |
-| `restaurant_website` | 40 | 46 | +6 | 1 | yes |
+| `restaurant_website` | 36 | 42 | +6 | 1 | yes |
 | `gym_app` | 41 | 43 | +2 | 1 | yes |
-| `bakery_branding` | 51 | 53 | +2 | 1 | yes |
-| `conflict_store` | 27 | 32 | +5 | 1 | yes |
+| `bakery_branding` | 50 | 52 | +2 | 1 | yes |
+| `conflict_store` | 25 | 30 | +5 | 1 | yes |
 | `tech_and_privacy` | 70 | 81 | +11 | 1 | yes |
-| `long_contradiction` | 22 | 37 | +15 | 1 | yes |
+| `long_contradiction` | 15 | 30 | +15 | 1 | yes |
 
-Across all 6 samples: `original_text_unchanged = true`, a change log was returned, and coverage increased or stayed non-negative.
+Across all 6 samples: `original_text_unchanged = true`, a change log was returned, and coverage increased for every sample.
 
 ## 5. EvidenceLock verification
 

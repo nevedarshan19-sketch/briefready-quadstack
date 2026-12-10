@@ -137,7 +137,7 @@ Environment: macOS, Python 3.11.17, local virtual environment, deterministic rul
 | Review latency | mean 2.04 ms, median 1.83 ms, max 5.04 ms |
 | Clarifications preserving original text | 6 / 6 |
 
-Sample scores range from 22 to 70 depending on coverage. ClarifyLoop deltas for the first answered question ranged from +2 to +15 across the six samples.
+Sample scores range from 15 to 70 depending on coverage. ClarifyLoop deltas for the first answered question ranged from +2 to +15 across the six samples.
 
 These numbers are produced by `tests/measure_round3.py` and stored in `docs/round3_metrics.json`. No AI accuracy percentage is claimed because it was not measured with a labelled live-AI corpus.
 
