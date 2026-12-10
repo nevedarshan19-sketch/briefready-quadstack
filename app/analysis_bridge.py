@@ -13,6 +13,11 @@ This module provides:
 import re
 from typing import Callable, List, Optional, Tuple
 
+from app.categories import (
+    CATEGORY_WEIGHTS,
+    CRITICAL_CATEGORIES,
+    SCOPERADAR_CATEGORIES,
+)
 from app.nlp_helper import NlpSignals
 from app.schemas import (
     CategoryScore,
@@ -26,17 +31,6 @@ from app.schemas import (
     QuestionPriority,
     ScopeRadarReport,
 )
-
-SCOPERADAR_CATEGORIES = [
-    "Project Type & Objective",
-    "Features & Scope",
-    "Design & References",
-    "Budget",
-    "Timeline",
-    "Content & Responsibilities",
-    "Exclusions & Constraints",
-    "Acceptance Criteria",
-]
 
 AnalysisCallable = Callable[
     [str, NlpSignals],
@@ -123,7 +117,7 @@ def _baseline_analyze(
         findings.append(
             Finding(
                 id=next_fid(),
-                category="Project Type & Objective",
+                category="Objective & Business Goals",
                 label=FindingLabel.CONFIRMED,
                 polarity=FindingPolarity.REQUIRED,
                 title="Project type identified",
@@ -136,7 +130,7 @@ def _baseline_analyze(
         findings.append(
             Finding(
                 id=next_fid(),
-                category="Project Type & Objective",
+                category="Objective & Business Goals",
                 label=FindingLabel.MISSING,
                 polarity=FindingPolarity.UNKNOWN,
                 title="Project type not stated",
@@ -147,7 +141,7 @@ def _baseline_analyze(
             ClientQuestion(
                 id=next_qid(),
                 priority=QuestionPriority.HIGH,
-                category="Project Type & Objective",
+                category="Objective & Business Goals",
                 question="What exact product or deliverable do you want built (e.g., website, mobile app, logo)?",
                 why_it_matters="Defines the core scope and technology needed.",
                 blocks=["scope", "cost"],
@@ -189,7 +183,7 @@ def _baseline_analyze(
             findings.append(
                 Finding(
                     id=next_fid(),
-                    category="Features & Scope",
+                    category="Functional Requirements",
                     label=FindingLabel.UNCLEAR,
                     polarity=FindingPolarity.UNKNOWN,
                     title=f"Conflicting instructions for {label_title}",
@@ -203,7 +197,7 @@ def _baseline_analyze(
                 ClientQuestion(
                     id=next_qid(),
                     priority=QuestionPriority.HIGH,
-                    category="Features & Scope",
+                    category="Functional Requirements",
                     question=f"Should {label_title.lower()} be included or excluded?",
                     why_it_matters="The request contains conflicting instructions.",
                     blocks=["scope", "cost"],
@@ -221,7 +215,7 @@ def _baseline_analyze(
             findings.append(
                 Finding(
                     id=next_fid(),
-                    category="Exclusions & Constraints",
+                    category="Timeline, Budget & Constraints",
                     label=FindingLabel.CONFIRMED,
                     polarity=FindingPolarity.EXCLUDED,
                     title=f"{label_title} excluded",
@@ -233,7 +227,7 @@ def _baseline_analyze(
             findings.append(
                 Finding(
                     id=next_fid(),
-                    category="Features & Scope",
+                    category="Functional Requirements",
                     label=FindingLabel.UNCLEAR,
                     polarity=FindingPolarity.UNKNOWN,
                     title=f"Unclear scope: {span.quote}",
@@ -246,7 +240,7 @@ def _baseline_analyze(
                 ClientQuestion(
                     id=next_qid(),
                     priority=QuestionPriority.HIGH,
-                    category="Features & Scope",
+                    category="Functional Requirements",
                     question=f"Which specific features do you need for '{span.quote}'?",
                     why_it_matters="Vague comparisons can mean a small page or a large product.",
                     blocks=["scope", "cost", "timing"],
@@ -256,7 +250,7 @@ def _baseline_analyze(
             findings.append(
                 Finding(
                     id=next_fid(),
-                    category="Features & Scope",
+                    category="Functional Requirements",
                     label=FindingLabel.CONFIRMED,
                     polarity=FindingPolarity.REQUIRED,
                     title=label_title,
@@ -276,7 +270,7 @@ def _baseline_analyze(
         findings.append(
             Finding(
                 id=next_fid(),
-                category="Exclusions & Constraints",
+                category="Timeline, Budget & Constraints",
                 label=FindingLabel.CONFIRMED,
                 polarity=FindingPolarity.EXCLUDED,
                 title="Design exclusion",
@@ -294,7 +288,7 @@ def _baseline_analyze(
             findings.append(
                 Finding(
                     id=next_fid(),
-                    category="Design & References",
+                    category="UI/UX",
                     label=FindingLabel.UNCLEAR,
                     polarity=FindingPolarity.UNKNOWN,
                     title=f"Vague design term: '{span.quote}'",
@@ -307,7 +301,7 @@ def _baseline_analyze(
             ClientQuestion(
                 id=next_qid(),
                 priority=QuestionPriority.MEDIUM,
-                category="Design & References",
+                category="UI/UX",
                 question="Do you have 2-3 example websites or design references you like?",
                 why_it_matters="Clarifies subjective terms like 'modern' or 'simple'.",
                 blocks=["acceptance"],
@@ -317,7 +311,7 @@ def _baseline_analyze(
         findings.append(
             Finding(
                 id=next_fid(),
-                category="Design & References",
+                category="UI/UX",
                 label=FindingLabel.MISSING,
                 polarity=FindingPolarity.UNKNOWN,
                 title="Design style or references not stated",
@@ -328,7 +322,7 @@ def _baseline_analyze(
             ClientQuestion(
                 id=next_qid(),
                 priority=QuestionPriority.MEDIUM,
-                category="Design & References",
+                category="UI/UX",
                 question="What visual style or reference links should we follow?",
                 why_it_matters="Avoids rework on layout, colors, and look-and-feel.",
                 blocks=["acceptance"],
@@ -343,7 +337,7 @@ def _baseline_analyze(
             findings.append(
                 Finding(
                     id=next_fid(),
-                    category="Budget",
+                    category="Timeline, Budget & Constraints",
                     label=FindingLabel.UNCLEAR,
                     polarity=FindingPolarity.CONSTRAINT,
                     title="Unclear budget",
@@ -356,7 +350,7 @@ def _baseline_analyze(
                 ClientQuestion(
                     id=next_qid(),
                     priority=QuestionPriority.HIGH,
-                    category="Budget",
+                    category="Timeline, Budget & Constraints",
                     question="What is your exact budget range?",
                     why_it_matters="Pricing and scope options depend on a clear budget.",
                     blocks=["cost", "scope"],
@@ -366,7 +360,7 @@ def _baseline_analyze(
             findings.append(
                 Finding(
                     id=next_fid(),
-                    category="Budget",
+                    category="Timeline, Budget & Constraints",
                     label=FindingLabel.CONFIRMED,
                     polarity=FindingPolarity.CONSTRAINT,
                     title="Budget stated",
@@ -381,7 +375,7 @@ def _baseline_analyze(
             findings.append(
                 Finding(
                     id=next_fid(),
-                    category="Budget",
+                    category="Timeline, Budget & Constraints",
                     label=FindingLabel.UNCLEAR,
                     polarity=FindingPolarity.UNKNOWN,
                     title="Budget marked 'flexible' with no amount",
@@ -394,7 +388,7 @@ def _baseline_analyze(
             findings.append(
                 Finding(
                     id=next_fid(),
-                    category="Budget",
+                    category="Timeline, Budget & Constraints",
                     label=FindingLabel.MISSING,
                     polarity=FindingPolarity.UNKNOWN,
                     title="Budget not stated",
@@ -405,7 +399,7 @@ def _baseline_analyze(
             ClientQuestion(
                 id=next_qid(),
                 priority=QuestionPriority.HIGH,
-                category="Budget",
+                category="Timeline, Budget & Constraints",
                 question="What is your budget range for this project?",
                 why_it_matters="Without a budget, the builder cannot estimate or scope the work.",
                 blocks=["cost", "scope"],
@@ -424,7 +418,7 @@ def _baseline_analyze(
             findings.append(
                 Finding(
                     id=next_fid(),
-                    category="Timeline",
+                    category="Timeline, Budget & Constraints",
                     label=FindingLabel.UNCLEAR,
                     polarity=FindingPolarity.CONSTRAINT,
                     title=f"Vague timeline: '{span.quote}'",
@@ -437,7 +431,7 @@ def _baseline_analyze(
                 ClientQuestion(
                     id=next_qid(),
                     priority=QuestionPriority.HIGH,
-                    category="Timeline",
+                    category="Timeline, Budget & Constraints",
                     question="What is the exact target delivery date?",
                     why_it_matters=f"'{span.quote}' does not specify a calendar date.",
                     blocks=["timing"],
@@ -447,7 +441,7 @@ def _baseline_analyze(
             findings.append(
                 Finding(
                     id=next_fid(),
-                    category="Timeline",
+                    category="Timeline, Budget & Constraints",
                     label=FindingLabel.CONFIRMED,
                     polarity=FindingPolarity.CONSTRAINT,
                     title="Delivery timeline stated",
@@ -459,7 +453,7 @@ def _baseline_analyze(
         findings.append(
             Finding(
                 id=next_fid(),
-                category="Timeline",
+                category="Timeline, Budget & Constraints",
                 label=FindingLabel.MISSING,
                 polarity=FindingPolarity.UNKNOWN,
                 title="Delivery date not stated",
@@ -470,7 +464,7 @@ def _baseline_analyze(
             ClientQuestion(
                 id=next_qid(),
                 priority=QuestionPriority.HIGH,
-                category="Timeline",
+                category="Timeline, Budget & Constraints",
                 question="When do you need this delivered?",
                 why_it_matters="Required to plan schedule and milestones.",
                 blocks=["timing"],
@@ -488,7 +482,7 @@ def _baseline_analyze(
         findings.append(
             Finding(
                 id=next_fid(),
-                category="Content & Responsibilities",
+                category="Deliverables & Acceptance",
                 label=FindingLabel.CONFIRMED,
                 polarity=FindingPolarity.REQUIRED,
                 title="Content responsibility stated",
@@ -500,7 +494,7 @@ def _baseline_analyze(
         findings.append(
             Finding(
                 id=next_fid(),
-                category="Content & Responsibilities",
+                category="Deliverables & Acceptance",
                 label=FindingLabel.MISSING,
                 polarity=FindingPolarity.UNKNOWN,
                 title="Who supplies text, photos, and assets is not stated",
@@ -511,7 +505,7 @@ def _baseline_analyze(
             ClientQuestion(
                 id=next_qid(),
                 priority=QuestionPriority.HIGH,
-                category="Content & Responsibilities",
+                category="Deliverables & Acceptance",
                 question="Who will provide the text, images, and brand assets?",
                 why_it_matters="Content delays are a top cause of missed deadlines.",
                 blocks=["scope", "timing"],
@@ -529,7 +523,7 @@ def _baseline_analyze(
         findings.append(
             Finding(
                 id=next_fid(),
-                category="Acceptance Criteria",
+                category="Deliverables & Acceptance",
                 label=FindingLabel.CONFIRMED,
                 polarity=FindingPolarity.REQUIRED,
                 title="Acceptance criteria stated",
@@ -541,7 +535,7 @@ def _baseline_analyze(
         findings.append(
             Finding(
                 id=next_fid(),
-                category="Acceptance Criteria",
+                category="Deliverables & Acceptance",
                 label=FindingLabel.MISSING,
                 polarity=FindingPolarity.UNKNOWN,
                 title="What counts as done / accepted is not stated",
@@ -552,7 +546,7 @@ def _baseline_analyze(
             ClientQuestion(
                 id=next_qid(),
                 priority=QuestionPriority.MEDIUM,
-                category="Acceptance Criteria",
+                category="Deliverables & Acceptance",
                 question="What counts as done and how many revision rounds are expected?",
                 why_it_matters="Prevents end-of-project disputes over sign-off.",
                 blocks=["acceptance"],
@@ -569,23 +563,21 @@ def _baseline_analyze(
         uncl = sum(1 for f in cat_findings if f.label == FindingLabel.UNCLEAR)
         miss = sum(1 for f in cat_findings if f.label == FindingLabel.MISSING)
 
-        if conf > 0 and uncl == 0 and miss == 0:
+        open_gaps = uncl + miss
+        if conf > 0 and open_gaps == 0:
             status = CategoryStatus.COMPLETE
             score = 100
-        elif conf > 0 or uncl > 0:
+        elif conf > 0:
             status = CategoryStatus.PARTIAL
-            score = 50 if conf > 0 else 25
+            score = max(25, 100 - 25 * open_gaps)
+        elif uncl > 0:
+            status = CategoryStatus.PARTIAL
+            score = 40
         else:
             status = CategoryStatus.MISSING
             score = 0
 
-        if status != CategoryStatus.COMPLETE and cat in (
-            "Project Type & Objective",
-            "Features & Scope",
-            "Budget",
-            "Timeline",
-            "Content & Responsibilities",
-        ):
+        if status != CategoryStatus.COMPLETE and cat in CRITICAL_CATEGORIES:
             critical_gaps.append(cat)
 
         cat_scores.append(
@@ -593,13 +585,15 @@ def _baseline_analyze(
                 category=cat,
                 status=status,
                 score=score,
+                weight=CATEGORY_WEIGHTS.get(cat, 0),
                 confirmed_count=conf,
                 unclear_count=uncl,
                 missing_count=miss,
             )
         )
 
-    overall = round(sum(c.score for c in cat_scores) / len(cat_scores))
+    total_weight = sum(CATEGORY_WEIGHTS.values()) or 1
+    overall = round(sum(c.score * c.weight for c in cat_scores) / total_weight)
     scope_radar = ScopeRadarReport(
         overall_score=overall,
         categories=cat_scores,

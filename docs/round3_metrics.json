@@ -1,0 +1,98 @@
+{
+  "generated_by": "tests/measure_round3.py",
+  "categories": 8,
+  "labelled_cases_total": 10,
+  "labelled_cases_passed": 10,
+  "labelled_evidence_lock_violations": 0,
+  "sample_reviews": 6,
+  "sample_findings_total": 74,
+  "sample_evidence_lock_violations": 0,
+  "review_latency_ms": {
+    "mean": 2.04,
+    "median": 1.83,
+    "max": 5.04,
+    "samples": 10
+  },
+  "clarify_score_deltas": [
+    6,
+    2,
+    2,
+    5,
+    11,
+    15
+  ],
+  "samples": [
+    {
+      "id": "restaurant_website",
+      "score": 36,
+      "findings": 13,
+      "checklist": 2,
+      "questions": 9,
+      "clarify_ms": 1.58,
+      "score_after_clarify": 42,
+      "score_delta": 6,
+      "questions_resolved": 1,
+      "original_text_unchanged": true
+    },
+    {
+      "id": "gym_app",
+      "score": 41,
+      "findings": 13,
+      "checklist": 1,
+      "questions": 10,
+      "clarify_ms": 1.41,
+      "score_after_clarify": 43,
+      "score_delta": 2,
+      "questions_resolved": 1,
+      "original_text_unchanged": true
+    },
+    {
+      "id": "bakery_branding",
+      "score": 50,
+      "findings": 12,
+      "checklist": 3,
+      "questions": 7,
+      "clarify_ms": 1.34,
+      "score_after_clarify": 52,
+      "score_delta": 2,
+      "questions_resolved": 1,
+      "original_text_unchanged": true
+    },
+    {
+      "id": "conflict_store",
+      "score": 25,
+      "findings": 12,
+      "checklist": 2,
+      "questions": 10,
+      "clarify_ms": 1.47,
+      "score_after_clarify": 30,
+      "score_delta": 5,
+      "questions_resolved": 1,
+      "original_text_unchanged": true
+    },
+    {
+      "id": "tech_and_privacy",
+      "score": 70,
+      "findings": 11,
+      "checklist": 2,
+      "questions": 4,
+      "clarify_ms": 1.44,
+      "score_after_clarify": 81,
+      "score_delta": 11,
+      "questions_resolved": 1,
+      "original_text_unchanged": true
+    },
+    {
+      "id": "long_contradiction",
+      "score": 15,
+      "findings": 13,
+      "checklist": 1,
+      "questions": 11,
+      "clarify_ms": 1.59,
+      "score_after_clarify": 30,
+      "score_delta": 15,
+      "questions_resolved": 1,
+      "original_text_unchanged": true
+    }
+  ]
+}

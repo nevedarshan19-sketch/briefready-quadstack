@@ -8,6 +8,8 @@ Integrates:
 """
 
 import os
+from typing import List, Optional
+
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
@@ -17,6 +19,7 @@ from pydantic import BaseModel, Field
 from app.ai_step import run_optional_ai_step
 from app.analysis_bridge import register_analysis_engine, run_analysis
 from app.analysis_engine import analyze_request
+from app.clarify_loop import apply_clarifications
 from app.config import settings
 from app.nlp_helper import nlp_helper
 from app.output_builder import build_outputs
@@ -41,13 +44,27 @@ app = FastAPI(
 )
 
 
+class ClarificationItem(BaseModel):
+    """A single client answer linked to a generated clarification question."""
+
+    question_id: Optional[str] = None
+    question_category: str
+    question_text: str = ""
+    client_answer: str = Field(..., min_length=1)
+
+
 class ClarifyRequest(BaseModel):
-    """ClarifyLoop Lite: statelessly apply a client's answer while keeping original evidence."""
+    """ClarifyLoop: apply client answers, re-evaluate, and return a change log.
+
+    Supports both the full batch (`clarifications`) and the Round 2 single-answer
+    shape (`question_category` + `client_answer`) for backward compatibility.
+    """
 
     original_text: str = Field(..., min_length=1)
-    question_category: str
-    question_text: str
-    client_answer: str = Field(..., min_length=1)
+    clarifications: List[ClarificationItem] = Field(default_factory=list)
+    question_category: Optional[str] = None
+    question_text: Optional[str] = None
+    client_answer: Optional[str] = None
     use_ai: bool = False
 
 
@@ -115,6 +132,16 @@ async def get_sample_requests() -> dict:
                 "id": "conflict_store",
                 "title": "Conflicting Request Test",
                 "text": "Build an online store with shopping cart. Include payments. Remove payments.",
+            },
+            {
+                "id": "tech_and_privacy",
+                "title": "Tech, Users & Privacy (Round 3)",
+                "text": "Build a React booking platform for students with Razorpay payments and WhatsApp reminders. Budget is \u20b980,000. Deliver in 6 weeks. Store personal data securely.",
+            },
+            {
+                "id": "long_contradiction",
+                "title": "Long-Request Contradiction Test",
+                "text": "We need a customer portal for patients. The portal must support user profiles and appointment booking. Patients should not have profiles. Do not include online payments. Include online payments for deposits.",
             },
         ]
     }
@@ -187,31 +214,70 @@ async def review_request(payload: ReviewRequest) -> ReviewResponse:
 
 @app.post("/api/clarify")
 async def clarify_question(payload: ClarifyRequest) -> dict:
-    """ClarifyLoop Lite: apply a client answer without altering original_text or storing state."""
-    answer = payload.client_answer.strip()
-    if not answer:
+    """ClarifyLoop: save answers, re-evaluate, update the brief, and show changes.
+
+    The original request is never modified and nothing is stored server-side.
+    """
+    items: List[dict] = [
+        {
+            "question_id": c.question_id,
+            "question_category": c.question_category,
+            "question_text": c.question_text,
+            "client_answer": c.client_answer,
+        }
+        for c in payload.clarifications
+    ]
+
+    # Backward-compatible single-answer shape.
+    if not items and payload.question_category and payload.client_answer is not None:
+        items.append(
+            {
+                "question_id": None,
+                "question_category": payload.question_category,
+                "question_text": payload.question_text or "",
+                "client_answer": payload.client_answer,
+            }
+        )
+
+    if not items:
         raise HTTPException(
             status_code=400,
             detail=ErrorResponse(
-                error_code="EMPTY_ANSWER",
-                message="Client answer cannot be empty.",
+                error_code="NO_CLARIFICATIONS",
+                message="Provide at least one clarification answer.",
             ).dict(),
         )
-    if len(answer) > 2000:
+
+    if len(items) > 50:
         raise HTTPException(
             status_code=413,
             detail=ErrorResponse(
-                error_code="ANSWER_TOO_LARGE",
-                message="Client answer exceeds the 2,000-character limit.",
+                error_code="TOO_MANY_CLARIFICATIONS",
+                message="A maximum of 50 clarifications can be applied at once.",
             ).dict(),
         )
-    return {
-        "category": payload.question_category,
-        "resolved_value": answer,
-        "source": FindingSource.USER_PROVIDED.value,
-        "original_text_unchanged": True,
-        "note": f"Clarified from client answer to: '{payload.question_text}'",
-    }
+
+    for item in items:
+        answer = str(item.get("client_answer") or "").strip()
+        if not answer:
+            raise HTTPException(
+                status_code=400,
+                detail=ErrorResponse(
+                    error_code="EMPTY_ANSWER",
+                    message="Client answer cannot be empty.",
+                ).dict(),
+            )
+        if len(answer) > 2000:
+            raise HTTPException(
+                status_code=413,
+                detail=ErrorResponse(
+                    error_code="ANSWER_TOO_LARGE",
+                    message="Client answer exceeds the 2,000-character limit.",
+                ).dict(),
+            )
+        item["client_answer"] = answer
+
+    return apply_clarifications(payload.original_text, items)
 
 
 if os.path.isdir(settings.STATIC_DIR):

@@ -221,7 +221,7 @@
             </div>
             <h3>Ready to analyse a client request</h3>
             <p>
-              Paste a project message on the left and press <strong>Review Request</strong>, or choose a sample request above to inspect EvidenceLock verification, ScopeRadar coverage, and ClarifyLoop Lite.
+              Paste a project message on the left and press <strong>Review Request</strong>, or choose a sample request above to inspect EvidenceLock verification, ScopeRadar coverage, and the full ClarifyLoop.
             </p>
           </div>
 
@@ -337,13 +337,17 @@
               <div id="checklistError" class="inline-error hidden" role="alert"></div>
             </div>
 
-            <!-- Tab 4: Client Questions + ClarifyLoop Lite -->
+            <!-- Tab 4: Client Questions + ClarifyLoop -->
             <div id="tab-questions" class="tab-panel hidden" role="tabpanel" aria-labelledby="tabBtn-questions">
               <div class="toolbar">
-                <span class="toolbar-note">Prioritized High &rarr; Medium &rarr; Low. Apply client answers via ClarifyLoop Lite without modifying original evidence.</span>
+                <span class="toolbar-note">Prioritized High &rarr; Medium &rarr; Low. Apply a client answer to link it, re-evaluate ScopeRadar, and preserve history without modifying original evidence.</span>
                 <button type="button" id="copyQuestionsBtn" class="btn btn-secondary btn-sm">Copy Questions</button>
               </div>
               <div id="questionsList" class="cards-list"></div>
+              <div id="clarifyHistoryBox" class="open-items-box hidden">
+                <h4>ClarifyLoop History (append-only, client-side)</h4>
+                <ul id="clarifyHistoryList"></ul>
+              </div>
             </div>
           </div>
         </section>

@@ -2,14 +2,14 @@
 "use strict";
 
 const CATEGORY_DESCRIPTIONS = {
-  "Project Type & Objective": "Core product, platform, or deliverable requested.",
-  "Features & Scope": "Specific capabilities, pages, platforms, and user roles.",
-  "Design & References": "Visual style, brand rules, or reference examples.",
-  "Budget": "Numeric budget range or pricing constraints.",
-  "Timeline": "Target launch date, milestones, or delivery schedule.",
-  "Content & Responsibilities": "Who provides copy, images, data, and assets.",
-  "Exclusions & Constraints": "Explicitly excluded items and design/scope limits.",
-  "Acceptance Criteria": "Sign-off standards, revisions, and handover rules.",
+  "Objective & Business Goals": "Core product, platform, or business outcome requested.",
+  "Target Users": "Who the product is for and what they need.",
+  "Functional Requirements": "Specific capabilities, pages, platforms, and user roles.",
+  "UI/UX": "Visual style, brand rules, accessibility, or reference examples.",
+  "Technical & Integrations": "Stack, hosting, APIs, payment gateways, and third-party systems.",
+  "Data, Security & Privacy": "Data handling, authentication, compliance, and privacy needs.",
+  "Deliverables & Acceptance": "Concrete outputs, sign-off standards, and revisions.",
+  "Timeline, Budget & Constraints": "Budget, deadline, and scope limits or exclusions.",
 };
 
 let currentReview = null;
@@ -23,6 +23,7 @@ const userEditedFields = new Set();
 const manualChecklistItems = [];
 const checklistDoneState = new Map();
 const clarifiedAnswers = new Map();
+const clarificationHistory = [];
 
 const reqInput = document.getElementById("requestInput");
 const charCount = document.getElementById("charCount");
@@ -285,6 +286,8 @@ async function runReview() {
   manualChecklistItems.length = 0;
   checklistDoneState.clear();
   clarifiedAnswers.clear();
+  clarificationHistory.length = 0;
+  renderClarifyHistory();
   selectedFindingId = null;
   evidenceInspector.classList.add("hidden");
 
@@ -451,7 +454,7 @@ function inspectFinding(finding) {
   if (finding.label === "Unclear") {
     action = "Ask the client to clarify using the Client Questions tab.";
   } else if (finding.label === "Missing") {
-    action = "Confirm this decision with the client or record via ClarifyLoop Lite.";
+    action = "Confirm this decision with the client or record via ClarifyLoop.";
   } else if (finding.polarity === "excluded") {
     action = "Preserve under Exclusions so it is not scoped as a deliverable.";
   } else if (finding.source === "ai_suggestion") {
@@ -648,7 +651,12 @@ function renderBrief(brief) {
   container.innerHTML = "";
   const schema = [
     ["objective", "Project Objective", brief.objective],
+    ["target_users", "Target Users", brief.target_users],
     ["deliverables", "Confirmed Deliverables", (brief.deliverables || []).join("\n") || "To be confirmed"],
+    ["functional_requirements", "Functional Requirements", (brief.functional_requirements || []).join("\n") || "To be confirmed"],
+    ["ui_ux", "UI / UX", brief.ui_ux],
+    ["technical_requirements", "Technical & Integrations", brief.technical_requirements],
+    ["data_security", "Data, Security & Privacy", brief.data_security],
     ["exclusions", "Exclusions (Not Included)", (brief.exclusions || []).join("\n") || "None stated"],
     ["constraints", "Constraints", (brief.constraints || []).join("\n") || "None stated"],
     ["budget", "Budget", brief.budget],
@@ -696,10 +704,13 @@ function renderBrief(brief) {
     container.appendChild(wrap);
   });
 
+  renderOpenItems(brief.open_items || []);
+}
+
+function renderOpenItems(items) {
   const openBox = document.getElementById("openItemsBox");
   const openList = document.getElementById("openItemsList");
   openList.innerHTML = "";
-  const items = brief.open_items || [];
   if (items.length > 0) {
     openBox.classList.remove("hidden");
     items.forEach((item) => {
@@ -850,7 +861,7 @@ function renderQuestions(questions) {
     why.textContent = `Why it matters: ${q.why_it_matters}`;
     card.appendChild(why);
 
-    // ClarifyLoop Lite
+    // ClarifyLoop
     const clarifyBox = document.createElement("div");
     clarifyBox.className = "clarify-box";
 
@@ -859,7 +870,7 @@ function renderQuestions(questions) {
 
     const ansInput = document.createElement("input");
     ansInput.type = "text";
-    ansInput.placeholder = "ClarifyLoop Lite: enter client's answer...";
+    ansInput.placeholder = "ClarifyLoop: enter client's answer...";
     ansInput.setAttribute("aria-label", `Client answer for: ${q.question}`);
     ansInput.maxLength = 2000;
 
@@ -902,16 +913,42 @@ function renderQuestions(questions) {
   });
 }
 
-function showAppliedAnswerBox(box, answerText) {
+function showAppliedAnswerBox(box, answerText, change) {
   box.innerHTML = "";
   const left = document.createElement("span");
-  left.textContent = `Applied to brief: "${answerText}"`;
+  left.textContent = change
+    ? `Applied to brief (${change.brief_field}): "${answerText}"`
+    : `Applied to brief: "${answerText}"`;
   const right = document.createElement("span");
   right.className = "badge badge-user";
   right.textContent = "user-provided · original text untouched";
   box.appendChild(left);
   box.appendChild(right);
   box.classList.remove("hidden");
+}
+
+function renderClarifyHistory() {
+  const box = document.getElementById("clarifyHistoryBox");
+  const list = document.getElementById("clarifyHistoryList");
+  if (!box || !list) return;
+  list.innerHTML = "";
+  if (clarificationHistory.length === 0) {
+    box.classList.add("hidden");
+    return;
+  }
+  box.classList.remove("hidden");
+  clarificationHistory.forEach((entry) => {
+    const li = document.createElement("li");
+    const delta = entry.scoreAfter - entry.scoreBefore;
+    const sign = delta >= 0 ? "+" : "";
+    const parts = (entry.changes || [])
+      .map((c) => `${c.category} → ${c.brief_field}: "${c.after}"`)
+      .join("; ");
+    li.textContent =
+      `v${entry.version} · ${entry.at} · Coverage ${entry.scoreBefore}% → ${entry.scoreAfter}% (${sign}${delta})` +
+      (parts ? ` · ${parts}` : "");
+    list.appendChild(li);
+  });
 }
 
 async function applyClarification(q, ansInput, applyBtn, inlineErr, appliedBox) {
@@ -928,7 +965,7 @@ async function applyClarification(q, ansInput, applyBtn, inlineErr, appliedBox) 
   }
 
   applyBtn.disabled = true;
-  applyBtn.textContent = "Applying...";
+  applyBtn.textContent = "Re-evaluating...";
 
   try {
     const res = await fetch("/api/clarify", {
@@ -936,9 +973,14 @@ async function applyClarification(q, ansInput, applyBtn, inlineErr, appliedBox) 
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         original_text: currentReview.original_text,
-        question_category: q.category,
-        question_text: q.question,
-        client_answer: answer,
+        clarifications: [
+          {
+            question_id: q.id,
+            question_category: q.category,
+            question_text: q.question,
+            client_answer: answer,
+          },
+        ],
       }),
     });
 
@@ -957,41 +999,61 @@ async function applyClarification(q, ansInput, applyBtn, inlineErr, appliedBox) 
       return;
     }
 
-    const catMap = {
-      "Budget": "budget",
-      "Timeline": "timeline",
-      "Content & Responsibilities": "content_and_responsibilities",
-      "Acceptance Criteria": "acceptance_criteria",
-      "Project Type & Objective": "objective",
-      "Features & Scope": "deliverables",
-      "Design & References": "constraints",
-      "Exclusions & Constraints": "constraints",
-    };
-    const fieldKey = catMap[q.category] || "constraints";
+    const change = (data.changes && data.changes[0]) || null;
+    const fieldKey = change ? change.brief_field : "constraints";
     const ta = document.getElementById(`brief_${fieldKey}`);
     const tag = document.getElementById(`tag_${fieldKey}`);
     const src = document.getElementById(`src_${fieldKey}`);
+    const resolved = change ? change.after : answer;
 
-    const resolved = data.resolved_value || answer;
     if (ta) {
-      const prevClarified = clarifiedAnswers.get(q.id);
-      if (prevClarified && ta.value.includes(prevClarified)) {
-        ta.value = ta.value.replace(prevClarified, resolved);
-      } else if (ta.value === "To be confirmed" || ta.value === "None stated") {
-        ta.value = resolved;
+      // Preserve a manual edit made in this session; otherwise trust the
+      // server's re-evaluated field value.
+      if (userEditedFields.has(fieldKey) && ta.value && ta.value !== (change?.before || "")) {
+        if (!ta.value.toLowerCase().includes(answer.toLowerCase())) {
+          ta.value = `${ta.value}\n${answer}`;
+        }
       } else {
-        ta.value = `${ta.value}\n${resolved}`;
+        ta.value = resolved;
       }
       userEditedFields.add(fieldKey);
     }
     if (tag) tag.classList.remove("hidden");
     if (src) src.classList.add("hidden");
 
+    // Re-evaluate the brief, radar, open items, and remaining questions.
+    if (data.updated_brief) {
+      currentReview.brief = data.updated_brief;
+      renderOpenItems(data.updated_brief.open_items || []);
+    }
+    if (data.updated_scope_radar) {
+      currentReview.scope_radar = data.updated_scope_radar;
+      renderScopeRadar(currentReview.scope_radar);
+    }
+    if (data.remaining_questions) {
+      currentReview.questions = data.remaining_questions;
+    }
+
     clarifiedAnswers.set(q.id, resolved);
-    showAppliedAnswerBox(appliedBox, resolved);
-    applyBtn.disabled = false;
-    applyBtn.textContent = "Update Answer";
-    showToast("Clarification applied to Editable Brief [user-provided].");
+    clarificationHistory.push({
+      version: clarificationHistory.length + 1,
+      at: new Date().toLocaleTimeString(),
+      changes: data.changes || [],
+      resolved: data.resolved_categories || [],
+      scoreBefore: data.summary?.score_before ?? 0,
+      scoreAfter: data.summary?.score_after ?? 0,
+    });
+    renderClarifyHistory();
+    showAppliedAnswerBox(appliedBox, resolved, change);
+
+    const delta = data.summary?.score_delta ?? 0;
+    const sign = delta >= 0 ? "+" : "";
+    showToast(
+      `Clarification linked and re-evaluated (coverage ${sign}${delta}%). Original text untouched.`
+    );
+
+    // Re-render questions so resolved categories disappear.
+    renderQuestions(currentReview.questions);
   } catch (_) {
     inlineErr.textContent = "Network error while contacting /api/clarify.";
     inlineErr.classList.remove("hidden");
@@ -1045,7 +1107,12 @@ document.querySelectorAll(".filter-btn").forEach((btn) => {
 /* Structured Export Builders (TXT, Markdown, Print-ready PDF) */
 const BRIEF_FIELDS_ORDER = [
   ["objective", "Project Objective"],
+  ["target_users", "Target Users"],
   ["deliverables", "Confirmed Deliverables"],
+  ["functional_requirements", "Functional Requirements"],
+  ["ui_ux", "UI / UX"],
+  ["technical_requirements", "Technical & Integrations"],
+  ["data_security", "Data, Security & Privacy"],
   ["exclusions", "Exclusions (Not Included)"],
   ["constraints", "Constraints"],
   ["budget", "Budget"],
@@ -1130,6 +1197,35 @@ function buildPlainTextReport() {
     });
   }
   lines.push("");
+  lines.push("AI SUGGESTIONS (AWAITING HUMAN REVIEW)", "--------------------------------------");
+  const aiSuggestions = currentReview.ai_suggestions || [];
+  if (aiSuggestions.length === 0) {
+    lines.push("None.\n");
+  } else {
+    aiSuggestions.forEach((f) => {
+      const q = f.evidence ? `"${f.evidence.quote}" [${f.evidence.start}:${f.evidence.end}]` : "";
+      lines.push(`- [${f.category}] ${f.title} (${f.label}) — Evidence: ${q}`);
+    });
+    lines.push("");
+  }
+
+  lines.push("CLARIFYLOOP HISTORY", "-------------------");
+  if (clarificationHistory.length === 0) {
+    lines.push("No clarifications applied.\n");
+  } else {
+    clarificationHistory.forEach((entry) => {
+      const delta = entry.scoreAfter - entry.scoreBefore;
+      const sign = delta >= 0 ? "+" : "";
+      lines.push(
+        `v${entry.version} (${entry.at}) Coverage ${entry.scoreBefore}% -> ${entry.scoreAfter}% (${sign}${delta})`
+      );
+      (entry.changes || []).forEach((c) => {
+        lines.push(`   - [${c.category}] ${c.brief_field}: "${c.after}" [user-provided]`);
+      });
+    });
+    lines.push("");
+  }
+
   lines.push("ANALYSIS LIMITATIONS", "--------------------");
   lines.push(currentReview.metadata?.limits_notice || "Review findings before sending to a client.");
   return lines.join("\n");
@@ -1208,6 +1304,35 @@ function buildMarkdownReport() {
     lines.push("");
   }
 
+  lines.push("## AI Suggestions (Awaiting Human Review)", "");
+  const aiSuggestions = currentReview.ai_suggestions || [];
+  if (aiSuggestions.length === 0) {
+    lines.push("_None._", "");
+  } else {
+    aiSuggestions.forEach((f) => {
+      const q = f.evidence ? `\`"${f.evidence.quote}"\` [${f.evidence.start}:${f.evidence.end}]` : "";
+      lines.push(`- **${f.category}** — ${f.title} (${f.label}): ${q}`);
+    });
+    lines.push("");
+  }
+
+  lines.push("## ClarifyLoop History", "");
+  if (clarificationHistory.length === 0) {
+    lines.push("_No clarifications applied._", "");
+  } else {
+    clarificationHistory.forEach((entry) => {
+      const delta = entry.scoreAfter - entry.scoreBefore;
+      const sign = delta >= 0 ? "+" : "";
+      lines.push(
+        `- **v${entry.version}** (${entry.at}) — Coverage ${entry.scoreBefore}% → ${entry.scoreAfter}% (${sign}${delta})`
+      );
+      (entry.changes || []).forEach((c) => {
+        lines.push(`  - [${c.category}] ${c.brief_field}: "${c.after}" \`[user-provided]\``);
+      });
+    });
+    lines.push("");
+  }
+
   lines.push("---", "", `**Analysis Limitations:** ${currentReview.metadata?.limits_notice || ""}`);
   return lines.join("\n");
 }
@@ -1280,6 +1405,28 @@ function exportPdfReport() {
       }).join("")
     : "<li>No confirmed deliverables.</li>";
 
+  const aiRows = (currentReview.ai_suggestions || []).length
+    ? currentReview.ai_suggestions
+        .map((f) => {
+          const q = f.evidence ? `<code>"${escapeHtml(f.evidence.quote)}"</code> [${f.evidence.start}:${f.evidence.end}]` : "";
+          return `<li><strong>${escapeHtml(f.category)}:</strong> ${escapeHtml(f.title)} (${escapeHtml(f.label)}) &mdash; ${q}</li>`;
+        })
+        .join("")
+    : "<li>None.</li>";
+
+  const historyRows = clarificationHistory.length
+    ? clarificationHistory
+        .map((entry) => {
+          const delta = entry.scoreAfter - entry.scoreBefore;
+          const sign = delta >= 0 ? "+" : "";
+          const changes = (entry.changes || [])
+            .map((c) => `${escapeHtml(c.category)} &rarr; ${escapeHtml(c.brief_field)}: "${escapeHtml(c.after)}"`)
+            .join("; ");
+          return `<li><strong>v${entry.version}</strong> (${escapeHtml(entry.at)}) &mdash; Coverage ${entry.scoreBefore}% &rarr; ${entry.scoreAfter}% (${sign}${delta})<div class="ans">${changes}</div></li>`;
+        })
+        .join("")
+    : "<li>No clarifications applied.</li>";
+
   const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1320,6 +1467,10 @@ function exportPdfReport() {
   <ol>${questionRows}</ol>
   <h2>Development Checklist</h2>
   <ul style="list-style:none;padding-left:0;">${checklistRows}</ul>
+  <h2>AI Suggestions (Awaiting Human Review)</h2>
+  <ul>${aiRows}</ul>
+  <h2>ClarifyLoop History</h2>
+  <ul>${historyRows}</ul>
   <div class="limits"><strong>Analysis Limitations:</strong> ${escapeHtml(currentReview.metadata?.limits_notice || "")}</div>
 </body>
 </html>`;

@@ -1,14 +1,16 @@
-"""Output Builder for BriefReady (Darshan Neve - Backend / Output).
+"""Output Builder for BriefReady Sigma (Backend / Output).
 
 Builds the StructuredBrief, Deliverables Checklist, and ranked ClientQuestions
 strictly from EvidenceLock-validated findings. Never invents details:
-- Positive confirmed deliverables -> deliverables + checklist
+- Positive confirmed deliverables / functional requirements -> deliverables + checklist
 - Exclusions -> exclusions only (NEVER in checklist)
-- Constraints (budget, timeline, design limits) -> constraints / dedicated fields
+- Budget / timeline / constraints -> dedicated fields
+- Target users, UI/UX, technical, data/security -> dedicated fields
 - Unclear or Missing decisions -> 'To be confirmed' + ranked questions
 """
 
-from typing import List, Tuple
+from typing import Dict, List, Set, Tuple
+
 from app.schemas import (
     ChecklistItem,
     ClientQuestion,
@@ -19,6 +21,66 @@ from app.schemas import (
     StructuredBrief,
 )
 
+_STRING_FIELDS = (
+    "objective",
+    "target_users",
+    "ui_ux",
+    "technical_requirements",
+    "data_security",
+    "content_and_responsibilities",
+    "acceptance_criteria",
+    "budget",
+    "timeline",
+)
+
+
+def _title_text(f: Finding) -> str:
+    return f"{f.title} {f.detail}".lower()
+
+
+def _classify_field(f: Finding) -> str:
+    """Map a finding to the single StructuredBrief field it feeds."""
+    text = _title_text(f)
+    cat = f.category
+
+    if f.polarity == FindingPolarity.EXCLUDED:
+        return "exclusions"
+
+    if f.polarity == FindingPolarity.CONSTRAINT:
+        if "budget" in text or "price" in text or "cost" in text:
+            return "budget"
+        if "timeline" in text or "date" in text or "due" in text or "deliver" in text:
+            return "timeline"
+        if cat == "Data, Security & Privacy":
+            return "data_security"
+        return "constraints"
+
+    if cat == "Objective & Business Goals":
+        return "objective"
+    if cat == "Target Users":
+        return "target_users"
+    if cat == "Functional Requirements":
+        return "functional_requirements"
+    if cat == "UI/UX":
+        return "ui_ux"
+    if cat == "Technical & Integrations":
+        return "technical_requirements"
+    if cat == "Data, Security & Privacy":
+        return "data_security"
+    if cat == "Deliverables & Acceptance":
+        if "content" in text or "responsib" in text or "supplies" in text or "provide" in text:
+            return "content_and_responsibilities"
+        if "accept" in text or "revision" in text or "done" in text or "sign" in text:
+            return "acceptance_criteria"
+        return "deliverables"
+    if cat == "Timeline, Budget & Constraints":
+        if "budget" in text:
+            return "budget"
+        if "timeline" in text or "date" in text or "due" in text:
+            return "timeline"
+        return "constraints"
+    return "deliverables"
+
 
 def build_outputs(
     findings: List[Finding],
@@ -28,74 +90,70 @@ def build_outputs(
     brief = StructuredBrief()
     checklist: List[ChecklistItem] = []
 
-    objective_parts: List[str] = []
-    responsibility_parts: List[str] = []
-    acceptance_parts: List[str] = []
-    budget_parts: List[str] = []
-    timeline_parts: List[str] = []
+    string_parts: Dict[str, List[str]] = {key: [] for key in _STRING_FIELDS}
+    deliverables: List[str] = []
+    exclusions: List[str] = []
+    functional_requirements: List[str] = []
     open_items: List[str] = []
 
     checklist_idx = 1
+    seen_tasks: Set[str] = set()
+
+    def add_checklist(task: str, category: str, evidence) -> None:
+        nonlocal checklist_idx
+        key = task.strip().lower()
+        if not key or key in seen_tasks:
+            return
+        seen_tasks.add(key)
+        checklist.append(
+            ChecklistItem(
+                id=f"chk_{checklist_idx}",
+                task=task,
+                category=category,
+                evidence=evidence,
+            )
+        )
+        checklist_idx += 1
 
     for f in findings:
         if f.label == FindingLabel.CONFIRMED and f.evidence is not None:
-            if f.polarity == FindingPolarity.EXCLUDED:
-                # Exclusions stay separate and NEVER enter the checklist
-                brief.exclusions.append(f.detail)
-            elif f.polarity == FindingPolarity.CONSTRAINT:
-                if f.category == "Budget":
-                    budget_parts.append(f.detail)
-                elif f.category == "Timeline":
-                    timeline_parts.append(f.detail)
-                else:
-                    brief.constraints.append(f.detail)
-            elif f.polarity == FindingPolarity.REQUIRED:
-                if f.category == "Project Type & Objective":
-                    objective_parts.append(f.detail)
-                    brief.deliverables.append(f.detail)
-                    checklist.append(
-                        ChecklistItem(
-                            id=f"chk_{checklist_idx}",
-                            task=f.detail,
-                            category=f.category,
-                            evidence=f.evidence,
-                            source=f.source,
-                        )
-                    )
-                    checklist_idx += 1
-                elif f.category == "Content & Responsibilities":
-                    responsibility_parts.append(f.detail)
-                elif f.category == "Acceptance Criteria":
-                    acceptance_parts.append(f.detail)
-                else:
-                    brief.deliverables.append(f.detail)
-                    checklist.append(
-                        ChecklistItem(
-                            id=f"chk_{checklist_idx}",
-                            task=f.detail,
-                            category=f.category,
-                            evidence=f.evidence,
-                            source=f.source,
-                        )
-                    )
-                    checklist_idx += 1
+            field = _classify_field(f)
+
+            if field == "exclusions":
+                if f.detail not in exclusions:
+                    exclusions.append(f.detail)
+            elif field == "deliverables":
+                if f.detail not in deliverables:
+                    deliverables.append(f.detail)
+                add_checklist(f.detail, f.category, f.evidence)
+            elif field == "functional_requirements":
+                if f.detail not in functional_requirements:
+                    functional_requirements.append(f.detail)
+                add_checklist(f.detail, f.category, f.evidence)
+            elif field == "objective":
+                string_parts["objective"].append(f.detail)
+                if f.detail not in deliverables:
+                    deliverables.append(f.detail)
+                add_checklist(f.detail, f.category, f.evidence)
+            elif field in string_parts:
+                string_parts[field].append(f.detail)
+            else:
+                if f.detail not in deliverables:
+                    deliverables.append(f.detail)
+                add_checklist(f.detail, f.category, f.evidence)
+
         elif f.label in (FindingLabel.UNCLEAR, FindingLabel.MISSING):
             open_items.append(f"{f.category}: {f.title}")
 
-    if objective_parts:
-        brief.objective = "; ".join(objective_parts)
-    if budget_parts:
-        brief.budget = "; ".join(budget_parts)
-    if timeline_parts:
-        brief.timeline = "; ".join(timeline_parts)
-    if responsibility_parts:
-        brief.content_and_responsibilities = "; ".join(responsibility_parts)
-    if acceptance_parts:
-        brief.acceptance_criteria = "; ".join(acceptance_parts)
+    for key in _STRING_FIELDS:
+        if string_parts[key]:
+            setattr(brief, key, "; ".join(string_parts[key]))
 
+    brief.deliverables = deliverables
+    brief.functional_requirements = functional_requirements
+    brief.exclusions = exclusions
     brief.open_items = open_items
 
-    # Sort questions: High priority first, then Medium, then Low
     priority_order = {
         QuestionPriority.HIGH: 0,
         QuestionPriority.MEDIUM: 1,

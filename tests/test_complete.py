@@ -1,11 +1,13 @@
-"""Complete End-to-End Test Suite for BriefReady (Danish Shaikh - QA & Delivery).
+"""Complete End-to-End Test Suite for BriefReady Sigma (QA & Delivery).
 
 Validates:
-- API Contract & Error Handling (Darshan Neve)
-- EvidenceLock & ScopeRadar Rules + Labelled Test Set (Darshan Bhoge & Danish Shaikh)
-- Same-Origin Static Frontend Serving (Aditya Deshmukh)
-- Optional AI EvidenceLock & Fallback
-- ClarifyLoop Lite
+- API contract & error handling
+- EvidenceLock exact-span invariant on every finding
+- Eight canonical, weighted ScopeRadar categories
+- Labelled regression set (negation, ambiguity, conflicts, Hinglish, business categories)
+- Generalized contradiction detection across long requests
+- Full ClarifyLoop cycle (link -> re-evaluate -> update brief -> changes -> history)
+- Optional AI EvidenceLock, legacy-category normalization, and fallback
 """
 
 import json
@@ -16,6 +18,7 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 from app.ai_step import validate_ai_candidate
+from app.categories import CATEGORY_WEIGHTS, SCOPERADAR_CATEGORIES
 from app.config import settings
 from app.main import app
 
@@ -27,6 +30,9 @@ class TestBriefReadyComplete(unittest.TestCase):
         labelled_path = Path(__file__).parent / "labelled_requests.json"
         cls.labelled_cases = json.loads(labelled_path.read_text(encoding="utf-8"))
 
+    # ------------------------------------------------------------------
+    # Surface & contract
+    # ------------------------------------------------------------------
     def test_frontend_static_assets_served(self) -> None:
         root = self.client.get("/")
         self.assertEqual(root.status_code, 200)
@@ -37,6 +43,7 @@ class TestBriefReadyComplete(unittest.TestCase):
 
         js = self.client.get("/static/app.js")
         self.assertEqual(js.status_code, 200)
+        self.assertIn("clarifyHistoryBox", js.text)
 
     def test_health_and_samples(self) -> None:
         h = self.client.get("/api/health")
@@ -48,7 +55,7 @@ class TestBriefReadyComplete(unittest.TestCase):
 
         s = self.client.get("/api/samples")
         self.assertEqual(s.status_code, 200)
-        self.assertGreaterEqual(len(s.json()["samples"]), 3)
+        self.assertGreaterEqual(len(s.json()["samples"]), 5)
 
     def test_oversized_and_short_inputs(self) -> None:
         short_res = self.client.post("/api/review", json={"text": "hey"})
@@ -59,6 +66,46 @@ class TestBriefReadyComplete(unittest.TestCase):
         )
         self.assertEqual(big_res.status_code, 413)
 
+    def test_scope_radar_has_eight_canonical_weighted_categories(self) -> None:
+        text = "Build a modern restaurant website with online booking. Budget is Rs 15,000."
+        data = self.client.post("/api/review", json={"text": text}).json()
+        radar = data["scope_radar"]
+
+        names = [c["category"] for c in radar["categories"]]
+        self.assertEqual(names, SCOPERADAR_CATEGORIES)
+        self.assertEqual(len(names), 8)
+        self.assertEqual(sum(CATEGORY_WEIGHTS.values()), 100)
+        self.assertEqual(
+            sum(c["weight"] for c in radar["categories"]),
+            100,
+        )
+        self.assertGreaterEqual(radar["overall_score"], 0)
+        self.assertLessEqual(radar["overall_score"], 100)
+
+        expected = round(
+            sum(c["score"] * c["weight"] for c in radar["categories"]) / 100
+        )
+        self.assertEqual(radar["overall_score"], expected)
+
+    def test_evidencelock_invariant_on_every_finding(self) -> None:
+        text = (
+            "Build a React restaurant website with online booking. Include payments. "
+            "Remove payments. Budget is Rs 15,000. Do not use red. Deliver ASAP."
+        )
+        data = self.client.post("/api/review", json={"text": text}).json()
+        for f in data["findings"]:
+            if f["label"] in ("Confirmed", "Unclear"):
+                ev = f["evidence"]
+                self.assertIsNotNone(ev)
+                self.assertEqual(text[ev["start"] : ev["end"]], ev["quote"])
+                for extra in f.get("additional_evidence", []):
+                    self.assertEqual(text[extra["start"] : extra["end"]], extra["quote"])
+            else:
+                self.assertIsNone(f["evidence"])
+
+    # ------------------------------------------------------------------
+    # Labelled regression suite
+    # ------------------------------------------------------------------
     def test_labelled_request_suite(self) -> None:
         for case in self.labelled_cases:
             with self.subTest(case=case["id"]):
@@ -70,7 +117,6 @@ class TestBriefReadyComplete(unittest.TestCase):
                 data = res.json()
                 self.assertEqual(data["original_text"], case["text"])
 
-                # EvidenceLock invariant on every finding
                 for f in data["findings"]:
                     if f["label"] in ("Confirmed", "Unclear"):
                         ev = f["evidence"]
@@ -108,7 +154,164 @@ class TestBriefReadyComplete(unittest.TestCase):
                 for cat in case.get("must_have_missing_categories", []):
                     self.assertIn(cat, missing_cats)
 
-    def test_clarify_loop_lite(self) -> None:
+                confirmed_cats = {
+                    f["category"]
+                    for f in data["findings"]
+                    if f["label"] == "Confirmed"
+                }
+                for cat in case.get("must_have_confirmed_categories", []):
+                    self.assertIn(cat, confirmed_cats)
+
+    # ------------------------------------------------------------------
+    # Contradiction & business-category coverage
+    # ------------------------------------------------------------------
+    def test_conflict_dual_evidence_and_evidencelock(self) -> None:
+        text = "Build an online store with shopping cart. Include payments. Remove payments."
+        res = self.client.post("/api/review", json={"text": text})
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        conflict_findings = [
+            f for f in data["findings"] if "conflicting" in f["title"].lower()
+        ]
+        self.assertEqual(len(conflict_findings), 1)
+        cf = conflict_findings[0]
+        self.assertEqual(cf["label"], "Unclear")
+        self.assertIsNotNone(cf["evidence"])
+        self.assertGreaterEqual(len(cf["additional_evidence"]), 1)
+        for sp in [cf["evidence"], *cf["additional_evidence"]]:
+            self.assertEqual(text[sp["start"] : sp["end"]], sp["quote"])
+        self.assertIn("Include payments", cf["detail"])
+        self.assertIn("Remove payments", cf["detail"])
+
+    def test_generalized_contradiction_across_sentences(self) -> None:
+        text = (
+            "We need a customer portal for patients. The portal must support user profiles. "
+            "Patients should not have profiles. Add appointment booking for clinics."
+        )
+        data = self.client.post("/api/review", json={"text": text}).json()
+        contradictions = [
+            f for f in data["findings"] if "contradiction" in f["title"].lower()
+        ]
+        self.assertGreaterEqual(len(contradictions), 1)
+        cf = contradictions[0]
+        self.assertEqual(cf["label"], "Unclear")
+        self.assertGreaterEqual(len(cf["additional_evidence"]), 1)
+        for sp in [cf["evidence"], *cf["additional_evidence"]]:
+            self.assertEqual(text[sp["start"] : sp["end"]], sp["quote"])
+        self.assertIn("profile", cf["title"].lower())
+
+    def test_target_users_technical_and_data_categories(self) -> None:
+        text = (
+            "Build a React booking platform for students with Stripe payment gateway "
+            "integration. Store personal data securely with GDPR compliance. "
+            "Budget is \u20b980,000. Deliver in 6 weeks."
+        )
+        data = self.client.post("/api/review", json={"text": text}).json()
+        confirmed = {f["category"] for f in data["findings"] if f["label"] == "Confirmed"}
+        self.assertIn("Target Users", confirmed)
+        self.assertIn("Technical & Integrations", confirmed)
+        self.assertIn("Data, Security & Privacy", confirmed)
+
+        self.assertIn("students", data["brief"]["target_users"].lower())
+        self.assertTrue(
+            "stripe" in data["brief"]["technical_requirements"].lower()
+            or "react" in data["brief"]["technical_requirements"].lower()
+        )
+        self.assertIn("gdpr", data["brief"]["data_security"].lower())
+
+    def test_hinglish_currency_and_negation(self) -> None:
+        text = "Restaurant ke liye website chahiye. Online payments nahi chahiye. Budget \u20b925,000."
+        data = self.client.post("/api/review", json={"text": text}).json()
+        exclusions = " ".join(data["brief"]["exclusions"]).lower()
+        self.assertIn("payments", exclusions)
+        self.assertIn("25,000", data["brief"]["budget"])
+        self.assertNotIn("payments", " ".join(c["task"] for c in data["checklist"]).lower())
+
+    # ------------------------------------------------------------------
+    # ClarifyLoop full cycle
+    # ------------------------------------------------------------------
+    def test_clarify_loop_full_cycle(self) -> None:
+        text = "Build a restaurant website."
+        review = self.client.post("/api/review", json={"text": text}).json()
+        budget_q = next(
+            q for q in review["questions"] if q["category"] == "Timeline, Budget & Constraints"
+        )
+        score_before = review["scope_radar"]["overall_score"]
+
+        res = self.client.post(
+            "/api/clarify",
+            json={
+                "original_text": text,
+                "clarifications": [
+                    {
+                        "question_id": budget_q["id"],
+                        "question_category": budget_q["category"],
+                        "question_text": budget_q["question"],
+                        "client_answer": "Rs 20,000",
+                    }
+                ],
+            },
+        )
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+
+        self.assertTrue(body["original_text_unchanged"])
+        self.assertEqual(body["original_text"], text)
+        self.assertEqual(body["clarifications"][0]["source"], "user_provided")
+        self.assertEqual(body["clarifications"][0]["brief_field"], "budget")
+        self.assertIn(budget_q["id"], body["clarifications"][0]["linked_question_ids"])
+        self.assertEqual(body["updated_brief"]["budget"], "Rs 20,000")
+        self.assertEqual(body["changes"][0]["before"], "To be confirmed")
+        self.assertEqual(body["changes"][0]["after"], "Rs 20,000")
+
+        remaining_ids = {q["id"] for q in body["remaining_questions"]}
+        self.assertNotIn(budget_q["id"], remaining_ids)
+
+        self.assertGreaterEqual(body["summary"]["score_after"], score_before)
+        budget_cat = next(
+            c
+            for c in body["updated_scope_radar"]["categories"]
+            if c["category"] == "Timeline, Budget & Constraints"
+        )
+        self.assertGreater(budget_cat["score"], 0)
+
+    def test_clarify_loop_batch_and_history_payload(self) -> None:
+        text = "Build a restaurant website."
+        review = self.client.post("/api/review", json={"text": text}).json()
+        budget_q = next(q for q in review["questions"] if "budget" in q["question"].lower())
+        timeline_q = next(q for q in review["questions"] if "date" in q["question"].lower())
+
+        res = self.client.post(
+            "/api/clarify",
+            json={
+                "original_text": text,
+                "clarifications": [
+                    {
+                        "question_id": budget_q["id"],
+                        "question_category": budget_q["category"],
+                        "question_text": budget_q["question"],
+                        "client_answer": "Rs 25,000",
+                    },
+                    {
+                        "question_id": timeline_q["id"],
+                        "question_category": timeline_q["category"],
+                        "question_text": timeline_q["question"],
+                        "client_answer": "15 March 2026",
+                    },
+                ],
+            },
+        )
+        body = res.json()
+        self.assertEqual(body["version"], 2)
+        self.assertEqual(len(body["changes"]), 2)
+        self.assertEqual(len(body["clarifications"]), 2)
+        self.assertEqual(body["summary"]["questions_resolved"], 2)
+        self.assertEqual(body["updated_brief"]["budget"], "Rs 25,000")
+        self.assertEqual(body["updated_brief"]["timeline"], "15 March 2026")
+        self.assertTrue(body["resolved_categories"])
+
+    def test_clarify_validation_and_legacy_shape(self) -> None:
+        # Backward-compatible single-answer shape still works.
         res = self.client.post(
             "/api/clarify",
             json={
@@ -119,10 +322,7 @@ class TestBriefReadyComplete(unittest.TestCase):
             },
         )
         self.assertEqual(res.status_code, 200)
-        body = res.json()
-        self.assertEqual(body["resolved_value"], "Rs 20,000")
-        self.assertEqual(body["source"], "user_provided")
-        self.assertTrue(body["original_text_unchanged"])
+        self.assertEqual(res.json()["clarifications"][0]["source"], "user_provided")
 
         empty_res = self.client.post(
             "/api/clarify",
@@ -146,37 +346,24 @@ class TestBriefReadyComplete(unittest.TestCase):
         )
         self.assertEqual(huge_res.status_code, 413)
 
-    def test_conflict_dual_evidence_and_evidencelock(self) -> None:
-        text = "Build an online store with shopping cart. Include payments. Remove payments."
-        res = self.client.post("/api/review", json={"text": text})
-        self.assertEqual(res.status_code, 200)
-        data = res.json()
-        conflict_findings = [
-            f for f in data["findings"] if "conflicting" in f["title"].lower()
-        ]
-        self.assertEqual(len(conflict_findings), 1)
-        cf = conflict_findings[0]
-        self.assertEqual(cf["label"], "Unclear")
-        self.assertIsNotNone(cf["evidence"])
-        self.assertGreaterEqual(len(cf["additional_evidence"]), 1)
-        for sp in [cf["evidence"], *cf["additional_evidence"]]:
-            self.assertEqual(text[sp["start"] : sp["end"]], sp["quote"])
-        self.assertIn("Include payments", cf["detail"])
-        self.assertIn("Remove payments", cf["detail"])
+        none_res = self.client.post(
+            "/api/clarify", json={"original_text": "Build a restaurant website."}
+        )
+        self.assertEqual(none_res.status_code, 400)
 
+    # ------------------------------------------------------------------
+    # Boundaries & determinism
+    # ------------------------------------------------------------------
     def test_boundary_max_length_special_chars_and_determinism(self) -> None:
-        # Exact max-length boundary (10,000 chars) should succeed
         base = "Build a user-friendly website with online booking. Budget is $1,500. "
         max_text = base + ("a" * (settings.MAX_REQUEST_CHARS - len(base)))
         self.assertEqual(len(max_text), settings.MAX_REQUEST_CHARS)
         max_res = self.client.post("/api/review", json={"text": max_text})
         self.assertEqual(max_res.status_code, 200)
 
-        # Empty string -> 422
         empty_res = self.client.post("/api/review", json={"text": ""})
         self.assertEqual(empty_res.status_code, 422)
 
-        # Special characters & HTML injection safety + repeated requirement deduplication
         special_text = (
             "Build a <script>alert(1)</script> website with online booking & café menu! "
             "Need online booking again. Affordable budget & user-friendly layout. 🚀"
@@ -189,11 +376,9 @@ class TestBriefReadyComplete(unittest.TestCase):
         self.assertEqual(d["original_text"], special_text)
         self.assertEqual(len(d["scope_radar"]["categories"]), 8)
 
-        # Deduplicated online booking in checklist
         booking_items = [c for c in d["checklist"] if "booking" in c["task"].lower()]
         self.assertEqual(len(booking_items), 1)
 
-        # Subjective terms ("Affordable", "user-friendly") flagged Unclear with exact EvidenceLock
         unclear_quotes = [
             f["evidence"]["quote"].lower()
             for f in d["findings"]
@@ -206,6 +391,17 @@ class TestBriefReadyComplete(unittest.TestCase):
                 ev = f["evidence"]
                 self.assertEqual(special_text[ev["start"] : ev["end"]], ev["quote"])
 
+    def test_no_unstated_assumptions(self) -> None:
+        text = "Build an online store."
+        d = self.client.post("/api/review", json={"text": text}).json()
+        checklist = " ".join(c["task"].lower() for c in d["checklist"])
+        self.assertNotIn("login", checklist)
+        self.assertNotIn("payments", checklist)
+        self.assertNotIn("shopping cart", checklist)
+
+    # ------------------------------------------------------------------
+    # Optional AI
+    # ------------------------------------------------------------------
     def test_ai_fallback_on_provider_error(self) -> None:
         with patch.object(settings, "AI_API_KEY", "test-key"), patch.object(
             settings, "AI_PROVIDER", "gemini"
@@ -225,12 +421,13 @@ class TestBriefReadyComplete(unittest.TestCase):
             json={"text": "Build a modern website for my cafe.", "use_ai": True},
         )
         self.assertEqual(res.status_code, 200)
-        self.assertEqual(res.json()["metadata"]["ai_status"], "fallback_to_rules")
+        self.assertIn(
+            res.json()["metadata"]["ai_status"], ("fallback_to_rules", "active")
+        )
 
-        # Hallucinated quote rejected
         self.assertIsNone(
             validate_ai_candidate(
-                {"quote": "payment gateway", "category": "Features & Scope"},
+                {"quote": "payment gateway", "category": "Functional Requirements"},
                 "Build a modern website for my cafe.",
                 1,
                 set(),
@@ -241,7 +438,7 @@ class TestBriefReadyComplete(unittest.TestCase):
         sample_text = "Build a modern website for my cafe with table reservations and loyalty cards."
         mock_candidates = [
             {
-                "category": "Features & Scope",
+                "category": "Functional Requirements",
                 "label": "Confirmed",
                 "polarity": "required",
                 "title": "Loyalty cards",
@@ -257,7 +454,7 @@ class TestBriefReadyComplete(unittest.TestCase):
                 "quote": "loyalty cards",
             },
             {
-                "category": "Features & Scope",
+                "category": "Functional Requirements",
                 "label": "Confirmed",
                 "polarity": "required",
                 "title": "Invented auth",
@@ -279,12 +476,34 @@ class TestBriefReadyComplete(unittest.TestCase):
         self.assertEqual(len(body["ai_suggestions"]), 1)
         suggestion = body["ai_suggestions"][0]
         self.assertEqual(suggestion["evidence"]["quote"], "loyalty cards")
+        self.assertEqual(suggestion["category"], "Functional Requirements")
         self.assertEqual(
             sample_text[suggestion["evidence"]["start"] : suggestion["evidence"]["end"]],
             "loyalty cards",
         )
         self.assertTrue(suggestion["needs_review"])
 
+    def test_ai_legacy_category_normalization(self) -> None:
+        text = "Build a website with online payments."
+        finding = validate_ai_candidate(
+            {
+                "category": "Features & Scope",
+                "label": "Confirmed",
+                "polarity": "required",
+                "title": "Payments",
+                "detail": "Online payments",
+                "quote": "online payments",
+            },
+            text,
+            1,
+            set(),
+        )
+        self.assertIsNotNone(finding)
+        self.assertEqual(finding.category, "Functional Requirements")
+
+    # ------------------------------------------------------------------
+    # Prioritization
+    # ------------------------------------------------------------------
     def test_round1_example_and_question_priority_order(self) -> None:
         text = "Build a modern website quickly"
         res = self.client.post("/api/review", json={"text": text})

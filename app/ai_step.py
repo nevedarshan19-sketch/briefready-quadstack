@@ -13,6 +13,7 @@ import re
 from typing import Dict, List, Optional, Tuple
 import urllib.request
 
+from app.categories import SCOPERADAR_CATEGORIES, normalize_category
 from app.config import settings
 from app.nlp_helper import NlpSignals
 from app.schemas import (
@@ -24,17 +25,7 @@ from app.schemas import (
 )
 
 
-VALID_SCOPERADAR_CATEGORIES = (
-    "Project Type & Objective",
-    "Features & Scope",
-    "Design & References",
-    "Budget",
-    "Timeline",
-    "Content & Responsibilities",
-    "Exclusions & Constraints",
-    "Acceptance Criteria",
-)
-_CATEGORY_LOOKUP = {cat.lower(): cat for cat in VALID_SCOPERADAR_CATEGORIES}
+VALID_SCOPERADAR_CATEGORIES = tuple(SCOPERADAR_CATEGORIES)
 
 NEGATION_CONTEXT_RE = re.compile(
     r"\b(not required|no need|do not|don't|dont|without|exclude|excluding|never|not needed|no)\b",
@@ -47,11 +38,7 @@ UNCERTAINTY_CONTEXT_RE = re.compile(
 
 
 def _normalize_category(raw_category: object) -> str:
-    if isinstance(raw_category, str):
-        matched = _CATEGORY_LOOKUP.get(raw_category.strip().lower())
-        if matched:
-            return matched
-    return "Features & Scope"
+    return normalize_category(raw_category)
 
 
 def _build_ai_prompt(original_text: str) -> str:

@@ -15,7 +15,7 @@
     "text": "Make an app for my gym like Uber. It should be simple and fast. Launch soon.",
     "expected_status": 200,
     "must_have_unclear": ["like Uber", "simple", "fast", "soon"],
-    "must_have_missing_categories": ["Budget", "Content & Responsibilities", "Acceptance Criteria"]
+    "must_have_missing_categories": ["Timeline, Budget & Constraints", "Deliverables & Acceptance"]
   },
   {
     "id": "bakery_negation_and_flexible_budget",
@@ -39,6 +39,36 @@
     "text": "Build an online store.",
     "expected_status": 200,
     "must_not_be_in_checklist": ["login", "payments"]
+  },
+  {
+    "id": "target_users_and_tech_detected",
+    "type": "business_categories",
+    "text": "Build a React booking platform for students with Stripe payment gateway integration. Budget is \u20b980,000. Deliver in 6 weeks.",
+    "expected_status": 200,
+    "must_have_confirmed_categories": ["Target Users", "Technical & Integrations"],
+    "must_confirm_in_checklist": ["React booking platform"]
+  },
+  {
+    "id": "data_privacy_detected",
+    "type": "business_categories",
+    "text": "Build a patient portal. Store personal data securely and comply with GDPR.",
+    "expected_status": 200,
+    "must_have_confirmed_categories": ["Data, Security & Privacy"]
+  },
+  {
+    "id": "long_generalized_contradiction",
+    "type": "long_conflict",
+    "text": "We need a customer portal for patients. The portal must support user profiles. Patients should not have profiles.",
+    "expected_status": 200,
+    "must_have_unclear": ["profiles"]
+  },
+  {
+    "id": "hinglish_negation_and_rupee",
+    "type": "hinglish",
+    "text": "Restaurant ke liye website chahiye. Online payments nahi chahiye. Budget \u20b925,000.",
+    "expected_status": 200,
+    "must_be_in_exclusions": ["payments"],
+    "must_confirm_in_checklist": ["website"]
   },
   {
     "id": "invalid_empty",

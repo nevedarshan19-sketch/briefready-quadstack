@@ -1,12 +1,14 @@
-# Team Contribution Log
+# Team Contribution Log — Round 3
 
-**Team:** QuadStack | **Event:** CodeCrafters India 2026
+**Team:** QuadStack | **Event:** CodeCrafters India 2026 — Round 3 Final
 
-| Member | Primary Role | Key Deliverables & Files Owned |
+Ownership below is declared by the team and corresponds to file-level contributions in this repository. We intentionally avoid unverified time or percentage claims.
+
+| Member | Role | Round 3 deliverables & files |
 | --- | --- | --- |
-| **Aditya Deshmukh** | Interface (Frontend) | Side-by-side workspace layout, light/dark theme toggle, EvidenceLock click-to-highlight & offset inspector, editable brief `[user-provided]` attribution, ClarifyLoop Lite UI, TXT / Markdown / Print-PDF export (`static/index.html`, `static/styles.css`, `static/app.js`). |
-| **Darshan Bhoge** | Analysis Logic | Deterministic rule engine across 8 ScopeRadar decision categories, EvidenceLock exact substring spans, clause-scoped negation & uncertainty detection, dual-quote conflict detection, and High/Medium/Low question generation (`app/analysis_engine.py`, `app/analysis_bridge.py`). |
-| **Darshan Neve** | Backend & Output | FastAPI endpoints (`/api/health`, `/api/samples`, `/api/review`, `/api/clarify`), Pydantic models & EvidenceSpan validators, StructuredBrief & checklist output builder, light NLP helper with spaCy/regex fallback, multi-provider optional AI step with EvidenceLock & fallback (`app/main.py`, `app/schemas.py`, `app/config.py`, `app/output_builder.py`, `app/nlp_helper.py`, `app/ai_step.py`, `API_CONTRACT.md`). |
-| **Danish Shaikh (Team Leader)** | QA, Deployment & Docs | Labelled evaluation suite (`tests/labelled_requests.json`), end-to-end automated tests (`tests/test_complete.py`), sample request benchmarks (`tests/sample_requests.md`), Render blueprint configuration (`render.yaml`), repository coordination, and architecture/disclosure docs (`docs/`). |
+| **Aditya Deshmukh** | Interface (Frontend) | Side-by-side workspace, evidence highlighting, editable brief with new business fields, full ClarifyLoop UI (answer → re-evaluate → change toast → append-only history panel), updated category descriptions, and TXT/Markdown/PDF exports that now include AI suggestions and ClarifyLoop history (`static/index.html`, `static/styles.css`, `static/app.js`). |
+| **Darshan Bhoge** | Analysis (Intelligence) | Migration to the 8 weighted business categories, new Target Users / Technical & Integrations / Data-Security-Privacy detectors, generalized cross-sentence contradiction detection with negation binding, and evidence-preserving question generation (`app/analysis_engine.py`, `app/analysis_bridge.py`). |
+| **Darshan Neve** | Backend & Output | Canonical category/weight module, weighted ScopeRadar contract, `StructuredBrief` expansion, field-driven output builder, full server-side ClarifyLoop (`app/clarify_loop.py`), batch/legacy clarify API, AI category normalization and EvidenceLock gate, ₹ + Hinglish NLP cues, and documentation (`app/main.py`, `app/schemas.py`, `app/categories.py`, `app/output_builder.py`, `app/clarify_loop.py`, `app/nlp_helper.py`, `app/ai_step.py`, `API_CONTRACT.md`). |
+| **Danish Shaikh (Team Leader)** | QA, Deployment & Docs | Expanded suite to 20 automated tests and 10 labelled cases, reproducible metrics script (`tests/measure_round3.py`), measured testing report, demo script, deployment checklist, Render coordination, and release verification (`tests/`, `render.yaml`, `docs/`). |
 
-All team members collaborated on integration testing, edge-case reviews, and presentation readiness.
+All members reviewed integration behavior, edge cases, and the final demo flow before submission.

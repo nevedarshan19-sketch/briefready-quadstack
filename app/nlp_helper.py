@@ -33,19 +33,19 @@ class LightNlpHelper:
     """Prepares original text without modifying it, keeping exact character offsets."""
 
     NEGATION_PATTERN = re.compile(
-        r"\b(not required|no need|do not|don't|dont|without|exclude|excluding|never|not needed|no\s+[a-z]+)\b",
+        r"\b(not required|no need|do not|don't|dont|without|exclude|excluding|never|not needed|no\s+[a-z]+|nahi|nahin|mat|bina)\b",
         re.IGNORECASE,
     )
     UNCERTAINTY_PATTERN = re.compile(
-        r"\b(maybe|perhaps|possibly|might|could|probably|flexible|tbd|not sure|if possible|asap|soon|quickly|modern|simple|fast|like\s+[a-z]+)\b",
+        r"\b(maybe|perhaps|possibly|might|could|probably|flexible|tbd|not sure|if possible|asap|soon|quickly|modern|simple|fast|like\s+[a-z]+|shayad|jaldi|thoda|pata\s+nahi)\b",
         re.IGNORECASE,
     )
     AMOUNT_PATTERN = re.compile(
-        r"(?:(?:rs\.?|inr|usd|\$|€|£)\s*\d[\d,]*(?:\.\d+)?|\d[\d,]*(?:\.\d+)?\s*(?:rs\.?|inr|usd|rupees|dollars|k)\b)",
+        r"(?:(?:rs\.?|inr|usd|\$|€|£|₹)\s*\d[\d,]*(?:\.\d+)?|\d[\d,]*(?:\.\d+)?\s*(?:rs\.?|inr|usd|rupees|dollars|k)\b)",
         re.IGNORECASE,
     )
     DATE_PATTERN = re.compile(
-        r"\b(?:\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}(?:,?\s*\d{4})?|(?:by\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|next\s+(?:week|month)|this\s+(?:week|friday)|in\s+\d+\s+(?:days?|weeks?|months?)|asap|soon|quickly|urgent|immediately)\b",
+        r"\b(?:\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2}(?:,?\s*\d{4})?|(?:by\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|next\s+(?:week|month)|this\s+(?:week|friday)|in\s+\d+\s+(?:days?|weeks?|months?)|asap|soon|quickly|urgent|immediately|kal|aaj|parso|agle\s+haft[ae]|is\s+haft[ae])\b",
         re.IGNORECASE,
     )
 

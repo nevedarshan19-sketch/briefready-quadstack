@@ -98,6 +98,7 @@ class CategoryScore(BaseModel):
     category: str
     status: CategoryStatus
     score: int = Field(..., ge=0, le=100)
+    weight: int = Field(default=0, ge=0, le=100, description="Contribution weight; weights sum to 100")
     confirmed_count: int = 0
     unclear_count: int = 0
     missing_count: int = 0
@@ -121,11 +122,16 @@ class StructuredBrief(BaseModel):
     """Editable project brief built strictly from validated findings."""
 
     objective: str = "To be confirmed"
+    target_users: str = "To be confirmed"
     deliverables: List[str] = Field(default_factory=list)
+    functional_requirements: List[str] = Field(default_factory=list)
     exclusions: List[str] = Field(default_factory=list)
     constraints: List[str] = Field(default_factory=list)
     budget: str = "To be confirmed"
     timeline: str = "To be confirmed"
+    ui_ux: str = "To be confirmed"
+    technical_requirements: str = "To be confirmed"
+    data_security: str = "To be confirmed"
     content_and_responsibilities: str = "To be confirmed"
     acceptance_criteria: str = "To be confirmed"
     open_items: List[str] = Field(default_factory=list)

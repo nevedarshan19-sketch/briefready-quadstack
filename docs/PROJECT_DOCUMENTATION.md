@@ -1,0 +1,225 @@
+# BriefReady Sigma — Project Documentation
+
+**Team:** QuadStack  
+**Event:** CodeCrafters India 2026 — Round 3 Final  
+**Live app:** https://briefready-quadstack.onrender.com  
+**Repository:** https://github.com/nevedarshan19-sketch/briefready-quadstack  
+**Date:** 10 December 2026
+
+---
+
+## 1. Executive summary
+
+BriefReady Sigma converts a vague client request into an evidence-backed project brief, a deliverables checklist, a weighted ScopeRadar report, and a complete clarification workflow.
+
+The core problem is not writing text — it is deciding what is actually known. Most tools summarize a request and quietly fill gaps with assumptions. BriefReady does the opposite:
+
+- every confirmed or unclear finding points to an exact quote in the original request;
+- missing decisions are shown as missing, never invented;
+- contradictions are surfaced with both quotes;
+- client answers are attributed as `user-provided` and the original text is never modified;
+- coverage is scored across eight business categories with explicit weights.
+
+The deterministic engine works with no AI key. Optional AI suggestions must pass the same exact-quote gate and never override rule results.
+
+---
+
+## 2. Problem and approach
+
+A typical client message mixes confirmed facts, vague adjectives, exclusions, and contradictions:
+
+> “Build a modern restaurant website with online booking. Budget is Rs 15,000. Deliver it ASAP. Online payments are not required.”
+
+A naive summary might list “online payments” as a feature. BriefReady classifies it as an exclusion because the clause is negated. It flags “modern” and “ASAP” as unclear, asks targeted questions, and keeps the exact source spans for review.
+
+The approach has four layers:
+
+1. **EvidenceLock** — exact substring verification for every claim.
+2. **Rule-based extraction** — deterministic, testable, explainable.
+3. **Weighted ScopeRadar** — business coverage, not a flat checklist.
+4. **ClarifyLoop** — link answers, re-evaluate, show changes, preserve history.
+
+---
+
+## 3. System architecture
+
+```
+Browser (static/)
+   │  POST /api/review
+   ▼
+FastAPI (app/main.py)
+   ├── validation & bounds
+   ├── NLP helper (spaCy optional, regex fallback)
+   ├── analysis engine (EvidenceLock + ScopeRadar + contradictions)
+   ├── optional AI (EvidenceLock-gated, isolated queue, fallback)
+   └── output builder (brief, checklist, ranked questions)
+
+   │  POST /api/clarify
+   ▼
+ClarifyLoop (app/clarify_loop.py)
+   ├── link answer → question + field + open findings
+   ├── re-run analysis and remove resolved gaps
+   ├── recompute weighted ScopeRadar
+   ├── update brief and remaining questions
+   └── return a change log + version (client keeps history)
+```
+
+The service is a single FastAPI process serving the API and static assets same-origin. There is no database and no server-side request storage.
+
+---
+
+## 4. Modules
+
+### 4.1 EvidenceLock
+
+- `original_text[start:end] == quote` for every `Confirmed` and `Unclear` finding.
+- `Missing` findings cannot attach a quote.
+- Conflicts preserve both spans in `additional_evidence`.
+- The same gate validates AI candidates.
+
+### 4.2 ScopeRadar
+
+Eight business categories with weights summing to 100:
+
+| Category | Weight |
+| --- | ---: |
+| Objective & Business Goals | 15 |
+| Target Users | 10 |
+| Functional Requirements | 20 |
+| UI/UX | 10 |
+| Technical & Integrations | 10 |
+| Data, Security & Privacy | 10 |
+| Deliverables & Acceptance | 15 |
+| Timeline, Budget & Constraints | 10 |
+
+Overall score is the weighted mean. Partial scoring is explainable: a covered category with `n` unresolved gaps scores `max(25, 100 − 25n)`. Resolving one gap improves the score immediately.
+
+### 4.3 Contradiction detection
+
+The engine compares positive and negative clauses across the whole request. Negation binds to its object, so `"Patients should not have profiles"` negates `profiles`, not `patients`. A keyword that appears in both polarities produces an Unclear finding with dual exact evidence and a High-priority question.
+
+### 4.4 ClarifyLoop
+
+The full ten-step cycle: generate, prioritize, edit, client response, save, link, re-evaluate, update brief, show changes, preserve history. The server is stateless; history is append-only in the browser. `original_text` is never mutated.
+
+### 4.5 Optional AI
+
+Gemini, OpenAI, or Anthropic can be called server-side. AI candidates must contain an exact quote from the request, are normalized to the canonical categories, appear in `ai_suggestions` with `needs_review: true`, and never override rules. Missing keys, provider errors, and timeouts fall back cleanly and are reported in metadata.
+
+### 4.6 Frontend
+
+A vanilla HTML/CSS/JS workspace: original text on the left, clickable findings with exact highlighting, an editable brief with `user-provided` attribution, a deliverables checklist, prioritized questions, ClarifyLoop history, and TXT/Markdown/PDF exports.
+
+---
+
+## 5. API surface
+
+- `GET /api/health` — status, NLP engine, AI configuration, limits, privacy flags.
+- `GET /api/samples` — public sample requests.
+- `POST /api/review` — full analysis.
+- `POST /api/clarify` — full ClarifyLoop re-evaluation.
+
+The complete request/response contract is in `API_CONTRACT.md`.
+
+---
+
+## 6. Testing and measured results
+
+Environment: macOS, Python 3.11.17, local virtual environment, deterministic rules only.
+
+| Metric | Result |
+| --- | ---: |
+| Automated tests | 20 / 20 passed |
+| Labelled request cases | 10 / 10 passed |
+| EvidenceLock violations | 0 |
+| Public samples reviewed | 6 / 6 |
+| Findings checked | 74 |
+| Review latency | mean 2.04 ms, median 1.83 ms, max 5.04 ms |
+| Clarifications preserving original text | 6 / 6 |
+
+Sample scores range from 22 to 70 depending on coverage. ClarifyLoop deltas for the first answered question ranged from +2 to +15 across the six samples.
+
+These numbers are produced by `tests/measure_round3.py` and stored in `docs/round3_metrics.json`. No AI accuracy percentage is claimed because it was not measured with a labelled live-AI corpus.
+
+Full details: `docs/testing_report.md`.
+
+---
+
+## 7. Deployment
+
+The app runs as a single Render web service:
+
+```bash
+uvicorn app.main:app --host 0.0.0.0 --port $PORT
+```
+
+Static assets are same-origin, so there is no CORS configuration. Health check: `GET /api/health`.
+
+Verification steps and expected results are in `docs/deployment_checklist.md`. Free instances sleep after inactivity; the first request may take 30–60 seconds.
+
+---
+
+## 8. Privacy, security, and responsible design
+
+- Zero server-side request storage or logging.
+- AI keys remain server-side environment variables; never shipped to the browser.
+- Input bounded to 5–10,000 characters; answers bounded to 2,000 characters.
+- XSS-safe rendering with DOM text nodes and explicit escaping in print export.
+- Clear limitations statement: exact quotes prove phrase presence, not unstated client intent.
+
+---
+
+## 9. Known limitations
+
+- Rule-based extraction can miss unusual phrasing or domain jargon.
+- Light Hinglish support covers common cues, not full multilingual understanding.
+- No rate limiting yet; AI calls are user-triggered and can be abused.
+- spaCy is optional; the tested production path is the regex fallback.
+- The server is stateless, so ClarifyLoop history lives in the browser.
+- Free Render instances have cold-start latency.
+
+These are documented deliberately rather than hidden.
+
+---
+
+## 10. Team contributions
+
+Ownership is declared by the team and corresponds to file-level contributions in this repository. No unverified time or percentage claims are made.
+
+| Member | Role | Files |
+| --- | --- | --- |
+| Aditya Deshmukh | Interface | `static/index.html`, `static/styles.css`, `static/app.js` |
+| Darshan Bhoge | Analysis | `app/analysis_engine.py`, `app/analysis_bridge.py` |
+| Darshan Neve | Backend / Output | `app/main.py`, `app/schemas.py`, `app/categories.py`, `app/output_builder.py`, `app/clarify_loop.py`, `app/nlp_helper.py`, `app/ai_step.py`, `API_CONTRACT.md` |
+| Danish Shaikh (Team Leader) | QA, deployment, docs | `tests/`, `render.yaml`, `docs/` |
+
+All members reviewed integration behavior and edge cases before submission.
+
+---
+
+## 11. Reproducing the results
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python -m unittest discover -s tests -v
+python -m tests.measure_round3
+uvicorn app.main:app --reload --port 8000
+```
+
+Then open `http://127.0.0.1:8000/` or `http://127.0.0.1:8000/docs`.
+
+---
+
+## 12. Links
+
+- Live app: https://briefready-quadstack.onrender.com
+- Repository: https://github.com/nevedarshan19-sketch/briefready-quadstack
+- Architecture: `docs/architecture.md`
+- API contract: `API_CONTRACT.md`
+- Round 3 improvements: `docs/round3_improvements.md`
+- Testing report: `docs/testing_report.md`
+- Demo script: `docs/demo_script.md`
+- Deployment checklist: `docs/deployment_checklist.md`
+- AI disclosure: `docs/ai_tools_used.md`
