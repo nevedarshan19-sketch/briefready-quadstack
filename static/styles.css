@@ -1149,6 +1149,8 @@ mark.evidence-hl {
 
 .gaps-summary { font-size: 12px; line-height: 1.5; color: var(--text-2); }
 
+.project-type-summary { margin-top: 4px; font-size: 12px; line-height: 1.5; color: var(--text-2); }
+
 .score-box {
   display: flex;
   flex-direction: column;
@@ -1604,6 +1606,7 @@ mark.evidence-hl {
 .history-time { font-size: 10.5px; color: var(--text-3); }
 .history-delta { font-size: 10.5px; font-weight: 700; color: var(--success); }
 .history-score { font-size: 11.5px; color: var(--text-2); }
+.history-answer { margin: 4px 0 0; font-size: 11.5px; line-height: 1.45; color: var(--text); }
 .history-changes { margin: 4px 0 0; padding-left: 15px; color: var(--text); }
 .history-changes li { margin-bottom: 2px; }
 

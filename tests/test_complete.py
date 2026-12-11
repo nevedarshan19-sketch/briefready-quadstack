@@ -12,6 +12,7 @@ Validates:
 
 import json
 from pathlib import Path
+import re
 import unittest
 from unittest.mock import patch
 
@@ -58,6 +59,9 @@ class TestBriefReadyComplete(unittest.TestCase):
         self.assertIn('id="intelUnclearValue">0', root.text)
         self.assertIn('id="intelMissingValue">0', root.text)
         self.assertIn('id="intelContradictionsValue">0', root.text)
+        self.assertIn('id="projectTypeText"', root.text)
+        self.assertIn("project_type_label", js.text)
+        self.assertIn("banner-warning", js.text)
 
     def test_health_and_samples(self) -> None:
         h = self.client.get("/api/health")
@@ -413,6 +417,77 @@ class TestBriefReadyComplete(unittest.TestCase):
         self.assertNotIn("payments", checklist)
         self.assertNotIn("shopping cart", checklist)
 
+    def test_project_type_context_is_deterministic_and_grounded(self) -> None:
+        cases = [
+            ("Build a modern restaurant website with online booking.", "website", "Website"),
+            ("Make a mobile app for my gym.", "application", "Application"),
+            (
+                "Need a logo and 5 Instagram posts for my bakery.",
+                "logo_design",
+                "Logo / Design",
+            ),
+            (
+                "Build a marketing website and design a logo.",
+                "mixed",
+                "Mixed scope",
+            ),
+            ("We need something for our launch.", "unknown", "Unspecified"),
+        ]
+        for text, key, label in cases:
+            with self.subTest(project_type=key):
+                res = self.client.post("/api/review", json={"text": text})
+                self.assertEqual(res.status_code, 200)
+                data = res.json()
+                radar = data["scope_radar"]
+                self.assertEqual(radar["project_type"], key)
+                self.assertEqual(radar["project_type_label"], label)
+                self.assertEqual(data["original_text"], text)
+
+                reason = radar["project_type_reason"]
+                quoted = re.findall(r'"([^"]+)"', reason)
+                if key == "unknown":
+                    self.assertIn("No explicit", reason)
+                    self.assertEqual(quoted, [])
+                else:
+                    self.assertTrue(quoted)
+                    for phrase in quoted:
+                        self.assertIn(phrase.lower(), text.lower())
+
+                high = [q for q in data["questions"] if q["priority"] == "High"]
+                if key != "unknown":
+                    self.assertTrue(high)
+                for q in high:
+                    self.assertIn("Scope context:", q["why_it_matters"])
+                for q in data["questions"]:
+                    if q["priority"] != "High":
+                        self.assertNotIn("Scope context:", q["why_it_matters"])
+
+    def test_project_type_survives_clarification(self) -> None:
+        text = "Build a modern restaurant website with online booking. Budget is Rs 15,000."
+        review = self.client.post("/api/review", json={"text": text}).json()
+        self.assertEqual(review["scope_radar"]["project_type"], "website")
+
+        question = review["questions"][0]
+        res = self.client.post(
+            "/api/clarify",
+            json={
+                "original_text": text,
+                "clarifications": [
+                    {
+                        "question_id": question["id"],
+                        "question_category": question["category"],
+                        "question_text": question["question"],
+                        "client_answer": "Rs 20,000, paid 50% upfront.",
+                    }
+                ],
+            },
+        )
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertEqual(body["original_text"], text)
+        self.assertEqual(body["updated_scope_radar"]["project_type"], "website")
+        self.assertEqual(body["updated_scope_radar"]["project_type_label"], "Website")
+
     # ------------------------------------------------------------------
     # Optional AI
     # ------------------------------------------------------------------
@@ -428,6 +503,8 @@ class TestBriefReadyComplete(unittest.TestCase):
         body = res.json()
         self.assertFalse(body["metadata"]["ai_used"])
         self.assertEqual(body["metadata"]["ai_status"], "fallback_to_rules")
+        self.assertIn("fell back", body["metadata"]["ai_notice"].lower())
+        self.assertEqual(body["ai_suggestions"], [])
 
     def test_ai_fallback_and_evidencelock(self) -> None:
         res = self.client.post(
@@ -447,6 +524,33 @@ class TestBriefReadyComplete(unittest.TestCase):
                 set(),
             )
         )
+
+    def test_ai_invalid_evidence_only_falls_back(self) -> None:
+        with patch.object(settings, "AI_API_KEY", "test-key"), patch.object(
+            settings, "AI_PROVIDER", "gemini"
+        ), patch(
+            "app.ai_step._call_gemini_api",
+            return_value=[
+                {
+                    "category": "Functional Requirements",
+                    "label": "Confirmed",
+                    "polarity": "required",
+                    "title": "Invented auth",
+                    "detail": "Invented quote must fail EvidenceLock",
+                    "quote": "OAuth login",
+                }
+            ],
+        ):
+            res = self.client.post(
+                "/api/review",
+                json={"text": "Build a modern website for my cafe.", "use_ai": True},
+            )
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertFalse(body["metadata"]["ai_used"])
+        self.assertEqual(body["metadata"]["ai_status"], "fallback_to_rules")
+        self.assertEqual(body["ai_suggestions"], [])
+        self.assertIn("EvidenceLock", body["metadata"]["ai_notice"])
 
     def test_ai_active_with_mocked_gemini_and_dedup(self) -> None:
         sample_text = "Build a modern website for my cafe with table reservations and loyalty cards."
@@ -488,6 +592,10 @@ class TestBriefReadyComplete(unittest.TestCase):
         self.assertTrue(body["metadata"]["ai_used"])
         self.assertEqual(body["metadata"]["ai_status"], "active")
         self.assertEqual(len(body["ai_suggestions"]), 1)
+        suggestion = body["ai_suggestions"][0]
+        self.assertEqual(suggestion["source"], "ai_suggestion")
+        self.assertTrue(suggestion["needs_review"])
+        self.assertIn("EvidenceLock", body["metadata"]["ai_notice"])
         suggestion = body["ai_suggestions"][0]
         self.assertEqual(suggestion["evidence"]["quote"], "loyalty cards")
         self.assertEqual(suggestion["category"], "Functional Requirements")

@@ -426,6 +426,7 @@ function resetIntelligence() {
   setText("intelEvidenceMeta", "Exact-quote verification");
   setText("intelCoverageValue", "0% Coverage");
   setText("intelCoverageMeta", "8 weighted categories");
+  setText("projectTypeText", "Project type: awaiting analysis");
   setText("intelConfirmedValue", 0);
   setText("intelUnclearValue", 0);
   setText("intelMissingValue", 0);
@@ -444,13 +445,23 @@ function renderAll(data) {
   if (data.metadata && data.metadata.ai_notice) {
     aiNoticeBanner.textContent = data.metadata.ai_notice;
     aiNoticeBanner.classList.remove("hidden");
+    const isFallback = data.metadata.ai_status === "fallback_to_rules";
+    aiNoticeBanner.classList.toggle("banner-warning", isFallback);
+    aiNoticeBanner.classList.toggle("banner-info", !isFallback);
+  } else {
+    aiNoticeBanner.textContent = "";
+    aiNoticeBanner.classList.add("hidden");
+    aiNoticeBanner.classList.remove("banner-warning", "banner-info");
   }
 
   evidenceMatchStatus.textContent = "Source Locked";
   evidenceMatchStatus.className = "status-pill status-verified";
 
   updateIntelligence(data);
-  renderOriginalViewer(data.original_text, []);
+  const evidenceSpans = (data.findings || [])
+    .flatMap((f) => [f.evidence, ...(f.additional_evidence || [])])
+    .filter(Boolean);
+  renderOriginalViewer(data.original_text, evidenceSpans, false);
   renderScopeRadar(data.scope_radar);
   renderFindings(data.findings, data.ai_suggestions || []);
   renderBrief(data.brief);
@@ -459,7 +470,7 @@ function renderAll(data) {
 }
 
 /* Safe DOM-only rendering of untouched original_text with one or more exact [start, end] highlights */
-function renderOriginalViewer(text, spans) {
+function renderOriginalViewer(text, spans, scrollToFirst = true) {
   originalViewer.innerHTML = "";
   const validSpans = (spans || [])
     .filter((sp) => sp && typeof sp.start === "number" && typeof sp.end === "number" && sp.end > sp.start)
@@ -492,7 +503,7 @@ function renderOriginalViewer(text, spans) {
     originalViewer.appendChild(document.createTextNode(text.slice(cursor)));
   }
 
-  if (firstMark) {
+  if (firstMark && scrollToFirst) {
     firstMark.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 }
@@ -578,6 +589,15 @@ function renderScopeRadar(radar) {
   document.getElementById("criticalGapsText").textContent = gaps.length
     ? `Critical gaps requiring attention: ${gaps.join(", ")}`
     : "All critical decision categories have stated coverage.";
+
+  const projectType = document.getElementById("projectTypeText");
+  if (projectType) {
+    const label = radar.project_type_label || "Unspecified";
+    const reason = radar.project_type_reason || "";
+    projectType.textContent = reason
+      ? `Detected project type: ${label}. ${reason}`
+      : `Detected project type: ${label}.`;
+  }
 
   const grid = document.getElementById("categoryGrid");
   grid.innerHTML = "";
@@ -1079,6 +1099,14 @@ function renderClarifyHistory() {
     li.appendChild(top);
     li.appendChild(score);
 
+    if (entry.answer) {
+      const answerEl = document.createElement("p");
+      answerEl.className = "history-answer";
+      answerEl.textContent = `Client answer (user-provided): "${entry.answer}"`;
+      if (entry.question) answerEl.title = `Linked question: ${entry.question}`;
+      li.appendChild(answerEl);
+    }
+
     if ((entry.changes || []).length > 0) {
       const changes = document.createElement("ul");
       changes.className = "history-changes";
@@ -1181,6 +1209,10 @@ async function applyClarification(q, ansInput, applyBtn, inlineErr, appliedBox) 
     clarificationHistory.push({
       version: clarificationHistory.length + 1,
       at: new Date().toLocaleTimeString(),
+      questionId: q.id,
+      question: q.question,
+      answer: resolved,
+      source: "user_provided",
       changes: data.changes || [],
       resolved: data.resolved_categories || [],
       scoreBefore: data.summary?.score_before ?? 0,

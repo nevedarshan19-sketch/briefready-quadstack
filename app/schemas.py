@@ -110,6 +110,18 @@ class ScopeRadarReport(BaseModel):
     overall_score: int = Field(..., ge=0, le=100)
     categories: List[CategoryScore]
     critical_gaps: List[str] = Field(default_factory=list)
+    project_type: str = Field(
+        default="unknown",
+        description="website | application | logo_design | mixed | unknown",
+    )
+    project_type_label: str = Field(
+        default="Unspecified",
+        description="Human-readable project type label",
+    )
+    project_type_reason: str = Field(
+        default="",
+        description="Exact client wording that supports the detected project type",
+    )
 
 
 class BriefField(BaseModel):

@@ -281,21 +281,44 @@ def run_optional_ai_step(
     try:
         raw_candidates = _call_provider(settings.AI_PROVIDER, original_text) or []
         validated: List[Finding] = []
+        rejected = 0
         for idx, item in enumerate(raw_candidates, start=1):
             if isinstance(item, dict):
                 finding = validate_ai_candidate(item, original_text, idx, existing_quotes)
                 if finding is not None:
                     validated.append(finding)
                     existing_quotes.add(finding.evidence.quote.lower())
-        return (
-            validated,
-            True,
-            "active",
-            (
+                else:
+                    rejected += 1
+            else:
+                rejected += 1
+
+        if not validated and rejected:
+            return (
+                [],
+                False,
+                "fallback_to_rules",
+                f"Optional AI returned {rejected} suggestion(s) that failed EvidenceLock "
+                "quote verification. Fell back cleanly to rule-based analysis.",
+            )
+
+        if validated:
+            rejected_note = (
+                f" {rejected} suggestion(s) failed EvidenceLock and were discarded."
+                if rejected
+                else ""
+            )
+            notice = (
                 f"Optional AI ({settings.AI_PROVIDER}: {settings.AI_MODEL}) suggestions are shown "
                 "separately and require human review; rule results were not overridden."
-            ),
-        )
+                f"{rejected_note}"
+            )
+        else:
+            notice = (
+                f"Optional AI ({settings.AI_PROVIDER}: {settings.AI_MODEL}) returned no additional "
+                "exact-quote candidates; rule results are unchanged."
+            )
+        return validated, True, "active", notice
     except Exception:
         return (
             [],

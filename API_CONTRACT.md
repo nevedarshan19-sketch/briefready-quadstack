@@ -118,7 +118,7 @@ Runs the deterministic analysis and, optionally, the AI suggestion step.
       "priority": "High",
       "category": "Timeline, Budget & Constraints",
       "question": "What is the exact calendar due date?",
-      "why_it_matters": "'ASAP' is ambiguous and can cause missed expectations.",
+      "why_it_matters": "'ASAP' is ambiguous and can cause missed expectations. Scope context: For a website, this shapes page structure, content, and launch scope.",
       "blocks": ["timing"]
     }
   ],
@@ -135,7 +135,10 @@ Runs the deterministic analysis and, optionally, the AI suggestion step.
         "missing_count": 0
       }
     ],
-    "critical_gaps": ["Target Users", "Data, Security & Privacy"]
+    "critical_gaps": ["Target Users", "Data, Security & Privacy"],
+    "project_type": "website",
+    "project_type_label": "Website",
+    "project_type_reason": "Detected from client wording: \"website\"."
   },
   "ai_suggestions": [],
   "metadata": {
@@ -165,6 +168,8 @@ Runs the deterministic analysis and, optionally, the AI suggestion step.
 Weights sum to 100. `overall_score = round(Σ(score × weight) / 100)`.
 
 Partial scoring: a covered category with `n` remaining gaps scores `max(25, 100 − 25n)`. No coverage + unclear = `40`; no coverage = `0`.
+
+Project context is deterministic and additive: `project_type` is one of `website | application | logo_design | mixed | unknown`, `project_type_label` is human-readable, and `project_type_reason` quotes the exact request wording that supports it. It never changes scores. High-priority questions receive a concise `Scope context:` sentence tuned to the detected type.
 
 ---
 

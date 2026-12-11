@@ -19,6 +19,7 @@ from app.categories import (
     SCOPERADAR_CATEGORIES,
 )
 from app.nlp_helper import NlpSignals
+from app.project_type import apply_project_context, detect_project_type
 from app.schemas import (
     CategoryScore,
     CategoryStatus,
@@ -605,7 +606,21 @@ def _baseline_analyze(
 def run_analysis(
     original_text: str, signals: NlpSignals
 ) -> Tuple[List[Finding], List[ClientQuestion], ScopeRadarReport]:
-    """Run plugged-in Darshan Bhoge engine if registered, else baseline rule engine."""
+    """Run plugged-in Darshan Bhoge engine if registered, else baseline rule engine.
+
+    Project-type context is deterministic and additive: it is derived from exact
+    wording in the untouched request, never changes scores, and is attached here
+    so both the primary and baseline engines share the same behaviour.
+    """
     if _external_engine is not None:
-        return _external_engine(original_text, signals)
-    return _baseline_analyze(original_text, signals)
+        findings, questions, radar = _external_engine(original_text, signals)
+    else:
+        findings, questions, radar = _baseline_analyze(original_text, signals)
+
+    context = detect_project_type(original_text)
+    if not getattr(radar, "project_type", None) or radar.project_type == "unknown":
+        radar.project_type = context.key
+        radar.project_type_label = context.label
+        radar.project_type_reason = context.reason
+    apply_project_context(questions, context)
+    return findings, questions, radar

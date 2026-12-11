@@ -94,6 +94,8 @@ Eight business categories with weights summing to 100:
 
 Overall score is the weighted mean. Partial scoring is explainable: a covered category with `n` unresolved gaps scores `max(25, 100 − 25n)`. Resolving one gap improves the score immediately.
 
+Project-type context is inferred only from explicit request wording: `website`, `application`, `logo_design`, `mixed`, or `unknown`. It is additive, deterministic, and never changes coverage. High-priority questions gain a concise `Scope context:` sentence for the detected type, and `project_type_reason` quotes the wording that supports the classification.
+
 ### 4.3 Contradiction detection
 
 The engine compares positive and negative clauses across the whole request. Negation binds to its object, so `"Patients should not have profiles"` negates `profiles`, not `patients`. A keyword that appears in both polarities produces an Unclear finding with dual exact evidence and a High-priority question.
@@ -104,7 +106,7 @@ The full ten-step cycle: generate, prioritize, edit, client response, save, link
 
 ### 4.5 Optional AI
 
-Gemini, OpenAI, or Anthropic can be called server-side. AI candidates must contain an exact quote from the request, are normalized to the canonical categories, appear in `ai_suggestions` with `needs_review: true`, and never override rules. Missing keys, provider errors, and timeouts fall back cleanly and are reported in metadata.
+Gemini, OpenAI, or Anthropic can be called server-side. AI candidates must contain an exact quote from the request, are normalized to the canonical categories, appear in `ai_suggestions` with `needs_review: true`, and never override rules. Missing keys, provider errors, timeouts, and candidates that fail EvidenceLock all fall back cleanly to rules and are reported in metadata.
 
 ### 4.6 Frontend
 
