@@ -3,187 +3,248 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BriefReady — Requirements Clarity Workspace | Team QuadStack</title>
+  <meta name="description" content="BriefReady Sigma turns vague client requests into evidence-backed, execution-ready project briefs with ScopeRadar coverage and ClarifyLoop." />
+  <title>BriefReady Sigma — Project Intelligence Workspace</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f46e5'/%3E%3Cpath d='M16 7l-8 4.5 8 4.5 8-4.5L16 7z' fill='none' stroke='white' stroke-width='2' stroke-linejoin='round'/%3E%3Cpath d='M8 16.5l8 4.5 8-4.5' fill='none' stroke='white' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <script>
+    try {
+      var savedTheme = window.localStorage.getItem("briefready_theme");
+      if (savedTheme === "dark" || savedTheme === "light") {
+        document.documentElement.setAttribute("data-theme", savedTheme);
+      }
+    } catch (_) { /* storage may be unavailable */ }
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
   <a href="#workspace" class="skip-link">Skip to analysis workspace</a>
 
-  <!-- Top Navigation -->
-  <header class="topbar">
-    <div class="container topbar-inner">
-      <a href="#top" class="brand" aria-label="BriefReady Home">
+  <!-- Product Header -->
+  <header class="app-header">
+    <div class="container header-inner">
+      <a href="#top" class="brand" aria-label="BriefReady Sigma home">
         <span class="brand-mark" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M9 11l3 3L22 4" />
-            <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3 3 8l9 5 9-5-9-5Z" />
+            <path d="m3 12 9 5 9-5" />
+            <path d="m3 16 9 5 9-5" />
           </svg>
         </span>
-        <span class="brand-text">
-          <span class="brand-name">BriefReady</span>
-          <span class="brand-sub">Team QuadStack</span>
+        <span class="brand-copy">
+          <span class="brand-name">BriefReady <span class="brand-sigma">Sigma</span></span>
+          <span class="brand-sub">Project intelligence</span>
         </span>
       </a>
 
-      <nav class="nav-links" aria-label="Primary navigation">
-        <a href="#workspace" class="nav-link">Workspace</a>
-        <a href="#how-it-works" class="nav-link">How It Works</a>
-        <button type="button" id="navSampleBtn" class="nav-link nav-link-btn">Sample Analysis</button>
+      <nav class="primary-nav" aria-label="Primary navigation">
+        <a href="#workspace" class="nav-link is-active">Workspace</a>
+        <a href="#how-it-works" class="nav-link">How it works</a>
+        <a href="/docs" target="_blank" rel="noopener" class="nav-link">
+          Documentation
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>
+        </a>
       </nav>
 
-      <div class="topbar-actions">
-        <span class="privacy-pill" title="Requests are analysed in memory and never stored or logged on the server">
-          <span class="status-dot" aria-hidden="true"></span>
-          Zero Storage &middot; EvidenceLock
+      <div class="header-actions">
+        <span class="service-status" id="serviceStatus" role="status" title="Live service status">
+          <span class="status-dot" id="serviceStatusDot" aria-hidden="true"></span>
+          <span id="serviceStatusText">Connecting…</span>
         </span>
-        <button type="button" id="themeToggleBtn" class="btn-icon" aria-label="Toggle color theme" title="Switch light/dark theme">
-          <span id="themeIcon" aria-hidden="true">Dark</span>
+        <button type="button" id="themeToggleBtn" class="theme-toggle" aria-label="Toggle color theme" aria-pressed="false" title="Switch light and dark theme">
+          <svg class="theme-icon theme-icon-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
+          <svg class="theme-icon theme-icon-sun" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+          <span id="themeIcon">Dark</span>
         </button>
-        <a href="#workspace" id="navAnalyzeCta" class="btn btn-primary btn-sm">Analyse a Request</a>
+        <a href="#workspace" id="navAnalyzeCta" class="btn btn-primary btn-sm">New analysis</a>
       </div>
     </div>
   </header>
 
   <main id="top">
-    <!-- Hero / Introduction -->
+    <!-- Hero -->
     <section class="hero" aria-labelledby="heroHeading">
+      <div class="hero-glow hero-glow-a" aria-hidden="true"></div>
+      <div class="hero-glow hero-glow-b" aria-hidden="true"></div>
       <div class="container hero-inner">
-        <div class="hero-copy">
-          <p class="eyebrow">REQUIREMENTS CLARITY WORKSPACE</p>
-          <h1 id="heroHeading" class="hero-title">Turn vague project requests into clear, actionable briefs.</h1>
-          <p class="hero-desc">
-            BriefReady analyses a client's original request and organizes it into confirmed requirements, unclear statements, missing decisions and focused clarification questions — helping development teams align before writing code.
-          </p>
-          <div class="hero-actions">
-            <button type="button" id="heroAnalyzeBtn" class="btn btn-primary">Analyse a Request</button>
-            <button type="button" id="heroSampleBtn" class="btn btn-secondary">Explore Sample Analysis</button>
-          </div>
-          <ul class="trust-list" aria-label="Core guarantees">
-            <li>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-              Evidence-backed findings.
-            </li>
-            <li>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-              Clear requirement classification.
-            </li>
-            <li>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>
-              No invented requirements.
-            </li>
-          </ul>
+        <span class="hero-badge">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.4L12 3Z"/></svg>
+          Evidence-first project intelligence
+        </span>
+        <h1 id="heroHeading" class="hero-title">Turn vague requests into <span class="gradient-text"><span class="no-wrap">execution-ready</span> briefs.</span></h1>
+        <p class="hero-desc">
+          BriefReady Sigma reads the client's exact words, separates confirmed requirements from ambiguous and missing decisions, and gives your team a focused path to sign-off — without inventing scope.
+        </p>
+        <div class="hero-actions">
+          <button type="button" id="heroAnalyzeBtn" class="btn btn-primary">Open the workspace</button>
+          <button type="button" id="heroSampleBtn" class="btn btn-secondary">Try a sample analysis</button>
         </div>
+        <ul class="hero-meta" aria-label="Platform capabilities">
+          <li><span class="meta-dot meta-dot-teal" aria-hidden="true"></span>EvidenceLock quotations</li>
+          <li><span class="meta-dot meta-dot-indigo" aria-hidden="true"></span>8-category weighted ScopeRadar</li>
+          <li><span class="meta-dot meta-dot-violet" aria-hidden="true"></span>ClarifyLoop version history</li>
+        </ul>
       </div>
     </section>
 
-    <!-- How It Works -->
-    <section id="how-it-works" class="how-section" aria-labelledby="howHeading">
+    <!-- Analysis Workspace -->
+    <section id="workspace" class="workspace-section" aria-labelledby="workspaceTitle">
       <div class="container">
-        <div class="how-header">
-          <h2 id="howHeading" class="section-kicker">HOW IT WORKS</h2>
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Workspace</p>
+            <h2 id="workspaceTitle">Analyse a client request</h2>
+          </div>
+          <span class="section-note">Nothing is stored server-side</span>
         </div>
-        <div class="how-grid">
-          <article class="how-step">
-            <span class="step-num">01</span>
-            <div>
-              <h3>Submit the Request</h3>
-              <p>Paste the original client message or project description.</p>
-            </div>
-          </article>
-          <article class="how-step">
-            <span class="step-num">02</span>
-            <div>
-              <h3>Analyse the Requirements</h3>
-              <p>Identify what is explicitly stated, what is unclear and what decisions are missing.</p>
-            </div>
-          </article>
-          <article class="how-step">
-            <span class="step-num">03</span>
-            <div>
-              <h3>Prepare the Project Brief</h3>
-              <p>Use structured findings and focused questions to align with the client.</p>
-            </div>
-          </article>
-        </div>
-      </div>
-    </section>
 
-    <!-- Side-by-Side Analysis Workspace -->
-    <section id="workspace" class="workspace-section" aria-label="Analysis Workspace">
-      <div class="container workspace-grid">
-        <!-- LEFT PANEL: Client Request & EvidenceLock Source Viewer -->
-        <section class="panel panel-left" aria-labelledby="leftPanelTitle">
-          <div class="panel-header">
+        <!-- Request Composer -->
+        <section class="composer panel" aria-labelledby="composerTitle">
+          <div class="composer-top">
             <div>
-              <h2 id="leftPanelTitle">1. Original Client Request</h2>
-              <p class="panel-subtitle">Paste raw client emails, chat messages, or notes. Original text is never altered.</p>
+              <h3 id="composerTitle">Original client request</h3>
+              <p class="panel-subtitle">Paste an email, chat message, or notes. The source text is never altered.</p>
             </div>
             <span id="charCount" class="char-counter" aria-live="polite">0 / 10,000</span>
-          </div>
-
-          <div class="sample-bar" role="group" aria-label="Sample project requests">
-            <span class="sample-label">Samples:</span>
-            <button type="button" class="btn-chip" data-sample="0">Restaurant Website</button>
-            <button type="button" class="btn-chip" data-sample="1">Gym App (Uber)</button>
-            <button type="button" class="btn-chip" data-sample="2">Bakery Logo</button>
-            <button type="button" class="btn-chip" data-sample="3">Conflict Test</button>
           </div>
 
           <div class="editor-wrap">
             <label for="requestInput" class="sr-only">Original client project request</label>
             <textarea
               id="requestInput"
-              rows="6"
-              placeholder="Paste a client message here (e.g., 'Build a modern restaurant website with online booking. Budget is Rs 15,000. Deliver it ASAP. Online payments are not required.')"
+              rows="7"
+              placeholder="Paste a client message here — for example: 'Build a modern restaurant website with online booking. Budget is Rs 15,000. Deliver it ASAP. Online payments are not required.'"
               maxlength="10000"
             ></textarea>
-            <div class="editor-hint">Tip: Press <kbd>Ctrl</kbd> + <kbd>Enter</kbd> to review. Minimum 5 characters.</div>
           </div>
 
-          <div class="action-row">
-            <div class="action-buttons">
-              <button type="button" id="reviewBtn" class="btn btn-primary">
-                <span class="btn-spinner hidden" id="reviewSpinner" aria-hidden="true"></span>
-                <span id="reviewBtnText">Review Request</span>
-              </button>
-              <button type="button" id="clearBtn" class="btn btn-secondary">Clear</button>
+          <div class="composer-samples">
+            <span class="sample-label">Try a sample</span>
+            <div id="sampleBar" class="sample-bar" role="group" aria-label="Sample project requests">
+              <span class="sample-loading">Loading samples…</span>
             </div>
+          </div>
 
-            <label class="ai-toggle" for="useAiToggle" title="Optional server-side AI proposes extra exact-quote candidates for human review. Never overrides deterministic rules.">
+          <div class="composer-footer">
+            <label class="ai-toggle" for="useAiToggle" title="Optional server-side AI proposes extra exact-quote candidates for human review. It never overrides deterministic rules.">
               <input type="checkbox" id="useAiToggle" />
+              <span class="ai-toggle-track" aria-hidden="true"><span class="ai-toggle-thumb"></span></span>
               <span class="ai-toggle-label">
-                <span>Optional AI Suggestions</span>
-                <small id="aiConfigHint">Server-side only &middot; requires review</small>
+                <span>Optional AI suggestions</span>
+                <small id="aiConfigHint">Server-side only · requires review</small>
               </span>
             </label>
+
+            <div class="action-buttons">
+              <button type="button" id="clearBtn" class="btn btn-ghost">Clear</button>
+              <button type="button" id="reviewBtn" class="btn btn-primary btn-analyse">
+                <span class="btn-spinner hidden" id="reviewSpinner" aria-hidden="true"></span>
+                <span id="reviewBtnText">Analyse Request</span>
+                <svg class="btn-arrow" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
+              </button>
+            </div>
           </div>
 
+          <p class="editor-hint">Press <kbd>Ctrl</kbd> + <kbd>Enter</kbd> to analyse. 5–10,000 characters. Processed in memory only.</p>
+
           <div id="staleBanner" class="banner banner-warning hidden" role="status">
-            Request text changed since last review. Click <strong>Review Request</strong> to refresh findings.
+            Request text changed since the last analysis. Analyse again to refresh findings.
           </div>
           <div id="errorBanner" class="banner banner-error hidden" role="alert"></div>
           <div id="aiNoticeBanner" class="banner banner-info hidden" role="status"></div>
+        </section>
 
-          <!-- EvidenceLock Viewer -->
-          <div class="evidencelock-panel">
-            <div class="evidencelock-header">
-              <div class="evidencelock-title">
-                <span class="lock-badge" aria-hidden="true">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <!-- Intelligence Panels -->
+        <div class="intel-grid" aria-label="Analysis intelligence summary">
+          <article class="intel-card" data-tone="evidence">
+            <div class="intel-top">
+              <span class="intel-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              </span>
+              <span class="intel-label">EvidenceLock</span>
+            </div>
+            <p class="intel-value is-text" id="intelEvidenceValue">Waiting for review</p>
+            <p class="intel-meta" id="intelEvidenceMeta">Exact-quote verification</p>
+          </article>
+
+          <article class="intel-card" data-tone="radar">
+            <div class="intel-top">
+              <span class="intel-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.4"/></svg>
+              </span>
+              <span class="intel-label">ScopeRadar</span>
+            </div>
+            <p class="intel-value is-text" id="intelCoverageValue">0% Coverage</p>
+            <div class="intel-track" aria-hidden="true"><span id="intelCoverageBar" class="intel-fill" style="width: 0%"></span></div>
+            <p class="intel-meta" id="intelCoverageMeta">8 weighted categories</p>
+          </article>
+
+          <article class="intel-card" data-tone="confirmed">
+            <div class="intel-top">
+              <span class="intel-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m20 6-11 11-5-5"/></svg>
+              </span>
+              <span class="intel-label">Confirmed</span>
+            </div>
+            <p class="intel-value" id="intelConfirmedValue">0</p>
+            <p class="intel-meta">Verified requirements</p>
+          </article>
+
+          <article class="intel-card" data-tone="unclear">
+            <div class="intel-top">
+              <span class="intel-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9 2.5 17.2A2 2 0 0 0 4.2 20h15.6a2 2 0 0 0 1.7-2.8L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
+              </span>
+              <span class="intel-label">Unclear</span>
+            </div>
+            <p class="intel-value" id="intelUnclearValue">0</p>
+            <p class="intel-meta">Ambiguous statements</p>
+          </article>
+
+          <article class="intel-card" data-tone="missing">
+            <div class="intel-top">
+              <span class="intel-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9 12h6"/></svg>
+              </span>
+              <span class="intel-label">Missing</span>
+            </div>
+            <p class="intel-value" id="intelMissingValue">0</p>
+            <p class="intel-meta">Unstated decisions</p>
+          </article>
+
+          <article class="intel-card" data-tone="contradiction">
+            <div class="intel-top">
+              <span class="intel-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3 4 7l4 4"/><path d="M4 7h11a5 5 0 0 1 0 10h-1"/><path d="m16 21 4-4-4-4"/></svg>
+              </span>
+              <span class="intel-label">Contradictions</span>
+            </div>
+            <p class="intel-value" id="intelContradictionsValue">0</p>
+            <p class="intel-meta">Dual-evidence conflicts</p>
+          </article>
+        </div>
+
+        <!-- Source + Results -->
+        <div class="workspace-grid">
+          <!-- EvidenceLock -->
+          <section class="panel evidence-panel" aria-labelledby="evidencePanelTitle">
+            <header class="panel-head">
+              <div class="panel-title">
+                <span class="icon-tile icon-tile-teal" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
                 </span>
                 <div>
-                  <h3>EvidenceLock &mdash; Source Text</h3>
-                  <p class="muted-xs">Click any finding on the right to highlight and verify its exact quotation.</p>
+                  <h2 id="evidencePanelTitle">EvidenceLock</h2>
+                  <p class="panel-subtitle">Click any finding to verify its exact source quotation.</p>
                 </div>
               </div>
               <span id="evidenceMatchStatus" class="status-pill status-neutral">Waiting for review</span>
-            </div>
+            </header>
 
             <div id="originalViewer" class="original-viewer" tabindex="0" aria-label="Untouched original request viewer">
-              <span class="placeholder-text">Your untouched original request will appear here after review, locked against character offsets.</span>
+              <span class="placeholder-text">Your untouched original request will appear here after analysis, locked against character offsets.</span>
             </div>
 
             <div id="evidenceInspector" class="evidence-inspector hidden" aria-live="polite">
@@ -192,7 +253,7 @@
                 <span id="inspectorOffset" class="mono-tag"></span>
               </div>
               <div class="inspector-quote-wrap">
-                <span class="inspector-kicker">Source Quotation</span>
+                <span class="inspector-kicker">Source quotation</span>
                 <blockquote id="inspectorQuote" class="inspector-quote"></blockquote>
               </div>
               <div class="inspector-meta">
@@ -201,169 +262,234 @@
                   <p id="inspectorExplanation"></p>
                 </div>
                 <div>
-                  <span class="inspector-kicker">Recommended Action</span>
+                  <span class="inspector-kicker">Recommended action</span>
                   <p id="inspectorAction"></p>
                 </div>
               </div>
             </div>
-          </div>
-        </section>
 
-        <!-- RIGHT PANEL: ScopeRadar, Findings, Brief, Checklist, Client Questions -->
-        <section class="panel panel-right" aria-label="Analysis Results">
-          <div id="emptyState" class="empty-state">
-            <div class="empty-icon" aria-hidden="true">
-              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="10"/>
-                <path d="M12 16v-4"/>
-                <path d="M12 8h.01"/>
-              </svg>
+            <div class="evidence-footnote">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.4 8 8 9 4.6-1 8-4 8-9V6l-8-3Z"/></svg>
+              Exact offsets are verified against the original text. Missing decisions cannot carry a quotation.
             </div>
-            <h3>Ready to analyse a client request</h3>
-            <p>
-              Paste a project message on the left and press <strong>Review Request</strong>, or choose a sample request above to inspect EvidenceLock verification, ScopeRadar coverage, and the full ClarifyLoop.
-            </p>
-          </div>
+          </section>
 
-          <div id="loadingState" class="loading-state hidden" aria-live="polite">
-            <div class="loading-bar"></div>
-            <p>Analysing request against EvidenceLock rules and ScopeRadar categories&hellip;</p>
-          </div>
+          <!-- Intelligence Output -->
+          <section class="panel results-panel" aria-label="Analysis results">
+            <div id="emptyState" class="empty-state">
+              <div class="empty-icon" aria-hidden="true">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="9"/>
+                  <path d="M12 16v-4"/>
+                  <path d="M12 8h.01"/>
+                </svg>
+              </div>
+              <h3>Intelligence ready when you are</h3>
+              <p>
+                Add a client request and select <strong>Analyse Request</strong>. BriefReady will lock every quotation, score all eight decision categories, and surface the clarification questions that matter.
+              </p>
+              <div class="empty-checks">
+                <span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m20 6-11 11-5-5"/></svg>No invented requirements</span>
+                <span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m20 6-11 11-5-5"/></svg>Weighted coverage</span>
+                <span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m20 6-11 11-5-5"/></svg>Append-only history</span>
+              </div>
+            </div>
 
-          <div id="resultsContainer" class="hidden">
-            <!-- ScopeRadar Completeness Card -->
-            <div class="scoperadar-card">
-              <div class="scoperadar-top">
+            <div id="loadingState" class="loading-state hidden" aria-live="polite" aria-busy="true">
+              <div class="loading-head">
+                <span class="loading-spinner" aria-hidden="true"></span>
                 <div>
-                  <span class="section-kicker-sm">2. SCOPERADAR COVERAGE</span>
-                  <h2>Decision Coverage Across 8 Categories</h2>
-                  <p id="criticalGapsText" class="gaps-summary"></p>
-                </div>
-                <div class="score-box">
-                  <span class="score-value" id="overallScoreBadge">0%</span>
-                  <span class="score-caption">Coverage</span>
+                  <p class="loading-title">Analysing request</p>
+                  <p class="loading-sub">Matching evidence, scoring eight categories, and generating questions…</p>
                 </div>
               </div>
-
-              <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="overallProgressWrap">
-                <div id="overallProgressBar" class="progress-fill" style="width: 0%"></div>
+              <div class="skeleton-stack" aria-hidden="true">
+                <div class="skeleton skeleton-lg"></div>
+                <div class="skeleton"></div>
+                <div class="skeleton skeleton-sm"></div>
               </div>
-
-              <div id="categoryGrid" class="category-grid"></div>
-
-              <details class="radar-methodology">
-                <summary>How ScopeRadar calculates category scores</summary>
-                <p>
-                  Each of the 8 decision categories is scored deterministically from its findings:
-                  <strong>Complete (100)</strong> when at least one detail is confirmed with zero unclear or missing items;
-                  <strong>Partial</strong> when stated details exist alongside gaps (<strong>60</strong> if confirmed with unclear wording, <strong>40</strong> if confirmed with missing items, <strong>25</strong> if only unclear statements exist);
-                  and <strong>Missing (0)</strong> when nothing is stated. The overall percentage is the arithmetic mean across all 8 categories and reflects stated decision coverage, not objective project feasibility.
-                </p>
-              </details>
             </div>
 
-            <!-- Workspace Tabs -->
-            <div class="tabs" role="tablist" aria-label="Analysis output sections">
-              <button type="button" class="tab-btn active" data-tab="findings" role="tab" aria-selected="true" aria-controls="tab-findings" id="tabBtn-findings">
-                Findings <span id="findingsCount" class="count-pill">0</span>
-              </button>
-              <button type="button" class="tab-btn" data-tab="brief" role="tab" aria-selected="false" aria-controls="tab-brief" id="tabBtn-brief">
-                Editable Brief
-              </button>
-              <button type="button" class="tab-btn" data-tab="checklist" role="tab" aria-selected="false" aria-controls="tab-checklist" id="tabBtn-checklist">
-                Checklist <span id="checklistCount" class="count-pill">0</span>
-              </button>
-              <button type="button" class="tab-btn" data-tab="questions" role="tab" aria-selected="false" aria-controls="tab-questions" id="tabBtn-questions">
-                Client Questions <span id="questionsCount" class="count-pill">0</span>
-              </button>
-            </div>
-
-            <!-- Tab 1: Findings -->
-            <div id="tab-findings" class="tab-panel active" role="tabpanel" aria-labelledby="tabBtn-findings">
-              <div class="filter-bar" role="group" aria-label="Filter findings by status">
-                <button type="button" class="filter-btn active" data-filter="all">All <span id="filterCount-all" class="filter-count">0</span></button>
-                <button type="button" class="filter-btn" data-filter="Confirmed">Confirmed <span id="filterCount-Confirmed" class="filter-count">0</span></button>
-                <button type="button" class="filter-btn" data-filter="Unclear">Unclear <span id="filterCount-Unclear" class="filter-count">0</span></button>
-                <button type="button" class="filter-btn" data-filter="Missing">Missing <span id="filterCount-Missing" class="filter-count">0</span></button>
-              </div>
-
-              <div id="findingsList" class="cards-list"></div>
-
-              <div id="aiSuggestionsSection" class="ai-section hidden">
-                <div class="ai-section-header">
-                  <div>
-                    <h3>Optional AI Suggestions</h3>
-                    <p class="muted-xs">Verified against exact original quotes. Requires human review and never overrides deterministic rules.</p>
+            <div id="resultsContainer" class="hidden">
+              <!-- ScopeRadar -->
+              <div class="scoperadar-card">
+                <div class="scoperadar-top">
+                  <div class="scoperadar-copy">
+                    <span class="section-kicker-sm">ScopeRadar</span>
+                    <h2>Decision coverage across 8 categories</h2>
+                    <p id="criticalGapsText" class="gaps-summary"></p>
                   </div>
-                  <span class="badge badge-ai">Needs Review</span>
+                  <div class="score-box">
+                    <div class="score-ring" id="scoreRing" style="--pct: 0">
+                      <span class="score-value" id="overallScoreBadge">0%</span>
+                    </div>
+                    <span class="score-caption">Weighted coverage</span>
+                  </div>
                 </div>
-                <div id="aiSuggestionsList" class="cards-list"></div>
-              </div>
-            </div>
 
-            <!-- Tab 2: Editable Brief -->
-            <div id="tab-brief" class="tab-panel hidden" role="tabpanel" aria-labelledby="tabBtn-brief">
-              <div class="toolbar">
-                <span class="toolbar-note">Manual edits and ClarifyLoop answers are tagged <strong>user-provided</strong>. Source text remains locked.</span>
-                <div class="toolbar-actions">
-                  <button type="button" id="copyBriefBtn" class="btn btn-secondary btn-sm">Copy Brief</button>
-                  <button type="button" id="exportTxtBtn" class="btn btn-secondary btn-sm">Export .txt</button>
-                  <button type="button" id="exportMdBtn" class="btn btn-secondary btn-sm">Export .md</button>
-                  <button type="button" id="exportPdfBtn" class="btn btn-primary btn-sm">Export PDF</button>
+                <div class="progress-track" role="progressbar" aria-label="Overall ScopeRadar coverage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="overallProgressWrap">
+                  <div id="overallProgressBar" class="progress-fill" style="width: 0%"></div>
+                </div>
+
+                <div id="categoryGrid" class="category-grid"></div>
+
+                <details class="radar-methodology">
+                  <summary>How ScopeRadar calculates coverage</summary>
+                  <p>
+                    Each of the eight business categories carries a fixed weight summing to 100, so the overall score is a weighted percentage — not a flat average. A covered category with <strong>n</strong> unresolved gaps scores <strong>max(25, 100 − 25n)</strong>; a category with only unclear statements scores <strong>40</strong>; an unstated category scores <strong>0</strong>. Resolving a gap improves the score immediately.
+                  </p>
+                </details>
+              </div>
+
+              <!-- Output tabs -->
+              <div class="tabs" role="tablist" aria-label="Analysis output sections">
+                <button type="button" class="tab-btn active" data-tab="findings" role="tab" aria-selected="true" aria-controls="tab-findings" id="tabBtn-findings">
+                  Findings <span id="findingsCount" class="count-pill">0</span>
+                </button>
+                <button type="button" class="tab-btn" data-tab="brief" role="tab" aria-selected="false" aria-controls="tab-brief" id="tabBtn-brief">
+                  Brief
+                </button>
+                <button type="button" class="tab-btn" data-tab="checklist" role="tab" aria-selected="false" aria-controls="tab-checklist" id="tabBtn-checklist">
+                  Checklist <span id="checklistCount" class="count-pill">0</span>
+                </button>
+                <button type="button" class="tab-btn" data-tab="questions" role="tab" aria-selected="false" aria-controls="tab-questions" id="tabBtn-questions">
+                  Clarify <span id="questionsCount" class="count-pill">0</span>
+                </button>
+              </div>
+
+              <!-- Findings -->
+              <div id="tab-findings" class="tab-panel active" role="tabpanel" aria-labelledby="tabBtn-findings">
+                <div class="filter-bar" role="group" aria-label="Filter findings by status">
+                  <button type="button" class="filter-btn active" data-filter="all">All <span id="filterCount-all" class="filter-count">0</span></button>
+                  <button type="button" class="filter-btn" data-filter="Confirmed">Confirmed <span id="filterCount-Confirmed" class="filter-count">0</span></button>
+                  <button type="button" class="filter-btn" data-filter="Unclear">Unclear <span id="filterCount-Unclear" class="filter-count">0</span></button>
+                  <button type="button" class="filter-btn" data-filter="Missing">Missing <span id="filterCount-Missing" class="filter-count">0</span></button>
+                </div>
+
+                <div id="findingsList" class="cards-list"></div>
+
+                <div id="aiSuggestionsSection" class="ai-section hidden">
+                  <div class="ai-section-header">
+                    <div>
+                      <h3>Optional AI suggestions</h3>
+                      <p class="muted-xs">Verified against exact original quotes. Requires human review and never overrides deterministic rules.</p>
+                    </div>
+                    <span class="badge badge-ai">Needs review</span>
+                  </div>
+                  <div id="aiSuggestionsList" class="cards-list"></div>
                 </div>
               </div>
-              <div id="briefFields" class="brief-editor"></div>
-              <div id="openItemsBox" class="open-items-box hidden">
-                <h4>Open Items &amp; Unresolved Decisions</h4>
-                <ul id="openItemsList"></ul>
-              </div>
-            </div>
 
-            <!-- Tab 3: Deliverables Checklist -->
-            <div id="tab-checklist" class="tab-panel hidden" role="tabpanel" aria-labelledby="tabBtn-checklist">
-              <div class="toolbar">
-                <div>
-                  <span class="toolbar-note">Strictly confirmed positive deliverables. Exclusions stay separate.</span>
-                  <div id="checklistProgress" class="muted-xs"></div>
+              <!-- Editable Brief -->
+              <div id="tab-brief" class="tab-panel hidden" role="tabpanel" aria-labelledby="tabBtn-brief">
+                <div class="toolbar">
+                  <span class="toolbar-note">Manual edits and ClarifyLoop answers are tagged <strong>user-provided</strong>. Source text remains locked.</span>
+                  <div class="toolbar-actions">
+                    <button type="button" id="copyBriefBtn" class="btn btn-secondary btn-sm">Copy</button>
+                    <button type="button" id="exportTxtBtn" class="btn btn-secondary btn-sm">.txt</button>
+                    <button type="button" id="exportMdBtn" class="btn btn-secondary btn-sm">.md</button>
+                    <button type="button" id="exportPdfBtn" class="btn btn-primary btn-sm">Export PDF</button>
+                  </div>
                 </div>
-                <button type="button" id="copyChecklistBtn" class="btn btn-secondary btn-sm">Copy Checklist</button>
+                <div id="briefFields" class="brief-editor"></div>
+                <div id="openItemsBox" class="open-items-box hidden">
+                  <h4>Open items &amp; unresolved decisions</h4>
+                  <ul id="openItemsList"></ul>
+                </div>
               </div>
-              <ul id="checklistItems" class="checklist"></ul>
-              <div class="add-item-row">
-                <label for="newChecklistInput" class="sr-only">Add manual deliverable</label>
-                <input type="text" id="newChecklistInput" placeholder="Add manual deliverable (tagged user-provided)..." maxlength="300" />
-                <button type="button" id="addChecklistBtn" class="btn btn-secondary btn-sm">Add Item</button>
-              </div>
-              <div id="checklistError" class="inline-error hidden" role="alert"></div>
-            </div>
 
-            <!-- Tab 4: Client Questions + ClarifyLoop -->
-            <div id="tab-questions" class="tab-panel hidden" role="tabpanel" aria-labelledby="tabBtn-questions">
-              <div class="toolbar">
-                <span class="toolbar-note">Prioritized High &rarr; Medium &rarr; Low. Apply a client answer to link it, re-evaluate ScopeRadar, and preserve history without modifying original evidence.</span>
-                <button type="button" id="copyQuestionsBtn" class="btn btn-secondary btn-sm">Copy Questions</button>
+              <!-- Checklist -->
+              <div id="tab-checklist" class="tab-panel hidden" role="tabpanel" aria-labelledby="tabBtn-checklist">
+                <div class="toolbar">
+                  <div>
+                    <span class="toolbar-note">Strictly confirmed positive deliverables. Exclusions stay separate.</span>
+                    <div id="checklistProgress" class="muted-xs"></div>
+                  </div>
+                  <button type="button" id="copyChecklistBtn" class="btn btn-secondary btn-sm">Copy checklist</button>
+                </div>
+                <ul id="checklistItems" class="checklist"></ul>
+                <div class="add-item-row">
+                  <label for="newChecklistInput" class="sr-only">Add manual deliverable</label>
+                  <input type="text" id="newChecklistInput" placeholder="Add a manual deliverable (tagged user-provided)…" maxlength="300" />
+                  <button type="button" id="addChecklistBtn" class="btn btn-secondary btn-sm">Add item</button>
+                </div>
+                <div id="checklistError" class="inline-error hidden" role="alert"></div>
               </div>
-              <div id="questionsList" class="cards-list"></div>
-              <div id="clarifyHistoryBox" class="open-items-box hidden">
-                <h4>ClarifyLoop History (append-only, client-side)</h4>
-                <ul id="clarifyHistoryList"></ul>
+
+              <!-- Questions + ClarifyLoop -->
+              <div id="tab-questions" class="tab-panel hidden" role="tabpanel" aria-labelledby="tabBtn-questions">
+                <div class="toolbar">
+                  <span class="toolbar-note">Prioritised High → Medium → Low. Apply an answer to re-evaluate coverage and preserve an append-only history.</span>
+                  <button type="button" id="copyQuestionsBtn" class="btn btn-secondary btn-sm">Copy questions</button>
+                </div>
+                <div id="questionsList" class="cards-list"></div>
+                <div id="clarifyHistoryBox" class="history-box hidden">
+                  <div class="history-head">
+                    <h4>ClarifyLoop history</h4>
+                    <span class="badge badge-user">append-only · client-side</span>
+                  </div>
+                  <ul id="clarifyHistoryList" class="history-list"></ul>
+                </div>
               </div>
             </div>
-          </div>
-        </section>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <!-- How it works -->
+    <section id="how-it-works" class="how-section" aria-labelledby="howHeading">
+      <div class="container">
+        <div class="how-header">
+          <p class="eyebrow">How it works</p>
+          <h2 id="howHeading">From raw message to reviewable brief</h2>
+          <p class="how-sub">Three deterministic steps. Every claim stays connected to the client's own words.</p>
+        </div>
+        <div class="how-grid">
+          <article class="how-step">
+            <span class="step-num">01</span>
+            <div class="how-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6"/></svg>
+            </div>
+            <h3>Capture the source</h3>
+            <p>Paste the original email, chat, or notes. The text is analysed in memory and never rewritten.</p>
+          </article>
+          <article class="how-step">
+            <span class="step-num">02</span>
+            <div class="how-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            </div>
+            <h3>Lock the evidence</h3>
+            <p>Confirmed and unclear findings carry exact character offsets. Missing decisions stay visibly missing.</p>
+          </article>
+          <article class="how-step">
+            <span class="step-num">03</span>
+            <div class="how-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4Z"/><path d="M8 9h8"/><path d="M8 13h5"/></svg>
+            </div>
+            <h3>Resolve and deliver</h3>
+            <p>Apply client answers in ClarifyLoop, watch coverage re-score, then export the brief with its history.</p>
+          </article>
+        </div>
       </div>
     </section>
   </main>
 
   <footer class="footer">
     <div class="container footer-inner">
-      <div class="footer-note">
-        <strong>Analysis Limitations:</strong> Exact quote matching verifies that phrases appear verbatim in the request, not unspoken client intent. Always review findings before client sign-off.
+      <div class="footer-brand">
+        <span class="footer-mark" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 16 9 5 9-5"/></svg>
+        </span>
+        <span><strong>BriefReady Sigma</strong> · Team QuadStack</span>
       </div>
+      <p class="footer-note">
+        <strong>Analysis limits:</strong> exact quotes prove phrase presence, not unspoken intent. Review findings before client sign-off.
+      </p>
       <div class="footer-meta">
         <span>Zero server-side storage</span>
-        <span aria-hidden="true">&middot;</span>
-        <span id="nlpStatusText">Engine: checking&hellip;</span>
+        <span aria-hidden="true">·</span>
+        <span id="nlpStatusText">Engine: checking…</span>
       </div>
     </div>
   </footer>

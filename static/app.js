@@ -58,6 +58,12 @@ function updateThemeButton(theme) {
   if (icon) {
     icon.textContent = theme === "dark" ? "Light" : "Dark";
   }
+  const btn = document.getElementById("themeToggleBtn");
+  if (btn) {
+    btn.setAttribute("aria-pressed", String(theme === "dark"));
+    btn.setAttribute("aria-label", theme === "dark" ? "Switch to light theme" : "Switch to dark theme");
+  }
+  document.documentElement.style.colorScheme = theme;
 }
 
 document.getElementById("themeToggleBtn").addEventListener("click", () => {
@@ -131,8 +137,33 @@ async function loadSamplesIfNeeded() {
   return samplesCache;
 }
 
+function renderSampleChips(samples) {
+  const bar = document.getElementById("sampleBar");
+  if (!bar) return;
+  bar.innerHTML = "";
+  (samples || []).slice(0, 6).forEach((sample, idx) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn-chip";
+    btn.dataset.sample = String(idx);
+    btn.textContent = sample.title || `Sample ${idx + 1}`;
+    btn.addEventListener("click", () => {
+      selectAndRunSample(Number(btn.dataset.sample));
+    });
+    bar.appendChild(btn);
+  });
+}
+
+function setServiceStatus(state, label) {
+  const wrap = document.getElementById("serviceStatus");
+  const text = document.getElementById("serviceStatusText");
+  if (wrap) wrap.setAttribute("data-state", state);
+  if (text) text.textContent = label;
+}
+
 async function init() {
   initTheme();
+  updateCharCounter();
   try {
     const [healthRes, samplesRes] = await Promise.all([
       fetch("/api/health"),
@@ -141,20 +172,25 @@ async function init() {
     if (healthRes.ok) {
       const h = await healthRes.json();
       document.getElementById("nlpStatusText").textContent =
-        `Engine: ${h.nlp_engine} · AI configured: ${h.ai_configured ? "Yes" : "No (rule fallback)"}`;
+        `Engine: ${h.nlp_engine} · AI ${h.ai_configured ? "configured" : "off (rules)"}`;
       const aiHint = document.getElementById("aiConfigHint");
       if (aiHint) {
         aiHint.textContent = h.ai_configured
           ? `Server-side (${h.ai_provider}) · requires review`
           : "No key configured · falls back to rules";
       }
+      setServiceStatus("ok", h.status === "ok" ? "All systems operational" : "Service degraded");
+    } else {
+      setServiceStatus("offline", "API unavailable");
     }
     if (samplesRes.ok) {
       const s = await samplesRes.json();
       samplesCache = s.samples || [];
+      renderSampleChips(samplesCache);
     }
   } catch (_) {
     document.getElementById("nlpStatusText").textContent = "Engine: offline";
+    setServiceStatus("offline", "API unavailable");
   }
 }
 
@@ -197,12 +233,6 @@ async function selectAndRunSample(idx) {
   await runReview();
 }
 
-document.querySelectorAll(".btn-chip").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    selectAndRunSample(Number(btn.dataset.sample));
-  });
-});
-
 function scrollToWorkspaceAndFocus() {
   const ws = document.getElementById("workspace");
   if (ws) ws.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -216,11 +246,6 @@ document.getElementById("navAnalyzeCta").addEventListener("click", (e) => {
 });
 
 document.getElementById("heroSampleBtn").addEventListener("click", async () => {
-  document.getElementById("workspace")?.scrollIntoView({ behavior: "smooth", block: "start" });
-  await selectAndRunSample(0);
-});
-
-document.getElementById("navSampleBtn").addEventListener("click", async () => {
   document.getElementById("workspace")?.scrollIntoView({ behavior: "smooth", block: "start" });
   await selectAndRunSample(0);
 });
@@ -242,10 +267,11 @@ clearBtn.addEventListener("click", () => {
   evidenceInspector.classList.add("hidden");
   evidenceMatchStatus.textContent = "Waiting for review";
   evidenceMatchStatus.className = "status-pill status-neutral";
+  resetIntelligence();
   originalViewer.innerHTML = "";
   const ph = document.createElement("span");
   ph.className = "placeholder-text";
-  ph.textContent = "Your untouched original request will appear here after review, locked against character offsets.";
+  ph.textContent = "Your untouched original request will appear here after analysis, locked against character offsets.";
   originalViewer.appendChild(ph);
   emptyState.classList.remove("hidden");
   loadingState.classList.add("hidden");
@@ -259,7 +285,7 @@ function setSubmittingState(loading) {
   isSubmitting = loading;
   reviewBtn.disabled = loading;
   reviewSpinner.classList.toggle("hidden", !loading);
-  reviewBtnText.textContent = loading ? "Analysing..." : "Review Request";
+  reviewBtnText.textContent = loading ? "Analysing…" : "Analyse Request";
   if (loading) {
     emptyState.classList.add("hidden");
     resultsContainer.classList.add("hidden");
@@ -348,6 +374,68 @@ function hideError() {
   errorBanner.textContent = "";
 }
 
+function countContradictions(findings) {
+  return (findings || []).filter(
+    (f) =>
+      /contradiction|conflict/i.test(f.title || "") ||
+      (Array.isArray(f.additional_evidence) && f.additional_evidence.length > 0)
+  ).length;
+}
+
+function updateIntelligence(review) {
+  const findings = review.findings || [];
+  const confirmed = findings.filter((f) => f.label === "Confirmed").length;
+  const unclear = findings.filter((f) => f.label === "Unclear").length;
+  const missing = findings.filter((f) => f.label === "Missing").length;
+  const contradictions = countContradictions(findings);
+  const evidenceCount = findings.filter((f) => f.evidence).length;
+  const score = review.scope_radar?.overall_score ?? 0;
+
+  const setText = (id, value) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = String(value);
+  };
+
+  setText("intelConfirmedValue", confirmed);
+  setText("intelUnclearValue", unclear);
+  setText("intelMissingValue", missing);
+  setText("intelContradictionsValue", contradictions);
+  setText("intelCoverageValue", `${score}% Coverage`);
+
+  const coverageMeta = document.getElementById("intelCoverageMeta");
+  if (coverageMeta) {
+    coverageMeta.textContent = score >= 80 ? "Strong stated coverage" : "8 weighted categories";
+  }
+
+  const bar = document.getElementById("intelCoverageBar");
+  if (bar) bar.style.width = `${score}%`;
+
+  setText("intelEvidenceValue", "Source locked");
+  const evidenceMeta = document.getElementById("intelEvidenceMeta");
+  if (evidenceMeta) {
+    evidenceMeta.textContent = `${evidenceCount} finding${evidenceCount === 1 ? "" : "s"} with exact evidence`;
+  }
+}
+
+function resetIntelligence() {
+  const setText = (id, value) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = String(value);
+  };
+  setText("intelEvidenceValue", "Waiting for review");
+  setText("intelEvidenceMeta", "Exact-quote verification");
+  setText("intelCoverageValue", "0% Coverage");
+  setText("intelCoverageMeta", "8 weighted categories");
+  setText("intelConfirmedValue", 0);
+  setText("intelUnclearValue", 0);
+  setText("intelMissingValue", 0);
+  setText("intelContradictionsValue", 0);
+  const bar = document.getElementById("intelCoverageBar");
+  if (bar) bar.style.width = "0%";
+  const ring = document.getElementById("scoreRing");
+  if (ring) ring.style.setProperty("--pct", "0");
+}
+
 function renderAll(data) {
   emptyState.classList.add("hidden");
   loadingState.classList.add("hidden");
@@ -361,6 +449,7 @@ function renderAll(data) {
   evidenceMatchStatus.textContent = "Source Locked";
   evidenceMatchStatus.className = "status-pill status-verified";
 
+  updateIntelligence(data);
   renderOriginalViewer(data.original_text, []);
   renderScopeRadar(data.scope_radar);
   renderFindings(data.findings, data.ai_suggestions || []);
@@ -473,6 +562,18 @@ function renderScopeRadar(radar) {
   fill.style.width = `${radar.overall_score}%`;
   document.getElementById("overallProgressWrap").setAttribute("aria-valuenow", String(radar.overall_score));
 
+  const ring = document.getElementById("scoreRing");
+  if (ring) ring.style.setProperty("--pct", String(radar.overall_score));
+
+  const coverageValue = document.getElementById("intelCoverageValue");
+  if (coverageValue) coverageValue.textContent = `${radar.overall_score}% Coverage`;
+  const coverageBar = document.getElementById("intelCoverageBar");
+  if (coverageBar) coverageBar.style.width = `${radar.overall_score}%`;
+  const coverageMeta = document.getElementById("intelCoverageMeta");
+  if (coverageMeta) {
+    coverageMeta.textContent = radar.overall_score >= 80 ? "Strong stated coverage" : "8 weighted categories";
+  }
+
   const gaps = radar.critical_gaps || [];
   document.getElementById("criticalGapsText").textContent = gaps.length
     ? `Critical gaps requiring attention: ${gaps.join(", ")}`
@@ -503,8 +604,16 @@ function renderScopeRadar(radar) {
     const desc = CATEGORY_DESCRIPTIONS[cat.category] || "";
     meta.textContent = `${desc} (${cat.confirmed_count} confirmed, ${cat.unclear_count} unclear, ${cat.missing_count} missing)`;
 
+    const bar = document.createElement("div");
+    bar.className = `cat-bar cat-bar-${cat.status}`;
+    const barFill = document.createElement("span");
+    barFill.className = "cat-bar-fill";
+    barFill.style.width = `${cat.score}%`;
+    bar.appendChild(barFill);
+
     card.appendChild(top);
     card.appendChild(meta);
+    card.appendChild(bar);
     grid.appendChild(card);
   });
 }
@@ -938,15 +1047,49 @@ function renderClarifyHistory() {
   }
   box.classList.remove("hidden");
   clarificationHistory.forEach((entry) => {
-    const li = document.createElement("li");
     const delta = entry.scoreAfter - entry.scoreBefore;
     const sign = delta >= 0 ? "+" : "";
-    const parts = (entry.changes || [])
-      .map((c) => `${c.category} → ${c.brief_field}: "${c.after}"`)
-      .join("; ");
-    li.textContent =
-      `v${entry.version} · ${entry.at} · Coverage ${entry.scoreBefore}% → ${entry.scoreAfter}% (${sign}${delta})` +
-      (parts ? ` · ${parts}` : "");
+
+    const li = document.createElement("li");
+    li.className = "history-item";
+
+    const top = document.createElement("div");
+    top.className = "history-item-top";
+
+    const version = document.createElement("span");
+    version.className = "history-version";
+    version.textContent = `v${entry.version}`;
+
+    const time = document.createElement("span");
+    time.className = "history-time";
+    time.textContent = entry.at;
+
+    const deltaEl = document.createElement("span");
+    deltaEl.className = "history-delta";
+    deltaEl.textContent = `${sign}${delta} pts`;
+
+    top.appendChild(version);
+    top.appendChild(time);
+    top.appendChild(deltaEl);
+
+    const score = document.createElement("span");
+    score.className = "history-score";
+    score.textContent = `Coverage ${entry.scoreBefore}% → ${entry.scoreAfter}%`;
+
+    li.appendChild(top);
+    li.appendChild(score);
+
+    if ((entry.changes || []).length > 0) {
+      const changes = document.createElement("ul");
+      changes.className = "history-changes";
+      entry.changes.forEach((c) => {
+        const item = document.createElement("li");
+        item.textContent = `${c.category} → ${c.brief_field}: "${c.after}"`;
+        changes.appendChild(item);
+      });
+      li.appendChild(changes);
+    }
+
     list.appendChild(li);
   });
 }

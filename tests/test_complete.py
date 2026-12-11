@@ -45,6 +45,20 @@ class TestBriefReadyComplete(unittest.TestCase):
         self.assertEqual(js.status_code, 200)
         self.assertIn("clarifyHistoryBox", js.text)
 
+        # Round 3 premium shell: required navigation, theme toggle, and the
+        # exact untouched initial state.
+        self.assertIn('id="themeToggleBtn"', root.text)
+        self.assertIn("How it works", root.text)
+        self.assertIn("Documentation", root.text)
+        self.assertIn("0 / 10,000", root.text)
+        self.assertIn("Waiting for review", root.text)
+        self.assertIn("0% Coverage", root.text)
+        self.assertIn('id="reviewBtnText">Analyse Request', root.text)
+        self.assertIn('id="intelConfirmedValue">0', root.text)
+        self.assertIn('id="intelUnclearValue">0', root.text)
+        self.assertIn('id="intelMissingValue">0', root.text)
+        self.assertIn('id="intelContradictionsValue">0', root.text)
+
     def test_health_and_samples(self) -> None:
         h = self.client.get("/api/health")
         self.assertEqual(h.status_code, 200)
