@@ -393,9 +393,17 @@
                   </div>
                 </div>
                 <div id="briefFields" class="brief-editor"></div>
+                <div id="briefUnclearBox" class="open-items-box">
+                  <h4>Unclear requirements</h4>
+                  <ul id="briefUnclearList"></ul>
+                </div>
                 <div id="openItemsBox" class="open-items-box hidden">
                   <h4>Open items &amp; unresolved decisions</h4>
                   <ul id="openItemsList"></ul>
+                </div>
+                <div id="briefEvidenceBox" class="open-items-box">
+                  <h4>Original evidence quotations</h4>
+                  <ul id="briefEvidenceList" class="evidence-quote-list"></ul>
                 </div>
               </div>
 
@@ -409,6 +417,10 @@
                   <button type="button" id="copyChecklistBtn" class="btn btn-secondary btn-sm">Copy checklist</button>
                 </div>
                 <ul id="checklistItems" class="checklist"></ul>
+                <div id="checklistAcceptanceBox" class="open-items-box acceptance-box">
+                  <h4>Acceptance criteria</h4>
+                  <p id="checklistAcceptanceText" class="muted-xs"></p>
+                </div>
                 <div class="add-item-row">
                   <label for="newChecklistInput" class="sr-only">Add manual deliverable</label>
                   <input type="text" id="newChecklistInput" placeholder="Add a manual deliverable (tagged user-provided)…" maxlength="300" />

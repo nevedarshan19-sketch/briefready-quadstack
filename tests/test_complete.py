@@ -63,6 +63,24 @@ class TestBriefReadyComplete(unittest.TestCase):
         self.assertIn("project_type_label", js.text)
         self.assertIn("banner-warning", js.text)
 
+        # Tab contract: every tab is a real panel, and Brief/Checklist carry
+        # their required context blocks (never invented content).
+        for tab in ("findings", "brief", "checklist", "questions"):
+            self.assertIn(f'id="tabBtn-{tab}"', root.text)
+            self.assertIn(f'id="tab-{tab}"', root.text)
+        self.assertIn('id="briefUnclearList"', root.text)
+        self.assertIn('id="briefEvidenceList"', root.text)
+        self.assertIn('id="checklistAcceptanceText"', root.text)
+        self.assertIn("resolvedFindingIds", js.text)
+        self.assertIn("submittedClarifications", js.text)
+        self.assertIn("Array.from(submittedClarifications.values())", js.text)
+
+        # The tab strip must stay below the measured header, otherwise the
+        # sticky header swallows clicks on non-active tabs.
+        self.assertIn("--header-actual-h", css.text)
+        self.assertIn("syncHeaderOffset", js.text)
+        self.assertIn("top: calc(var(--header-actual-h)", css.text)
+
     def test_health_and_samples(self) -> None:
         h = self.client.get("/api/health")
         self.assertEqual(h.status_code, 200)

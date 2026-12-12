@@ -24,6 +24,11 @@ const manualChecklistItems = [];
 const checklistDoneState = new Map();
 const clarifiedAnswers = new Map();
 const clarificationHistory = [];
+const resolvedFindingIds = new Set();
+// Answers already applied in this session. The backend is stateless, so each
+// /api/clarify call replays the full set to keep the brief, radar, open items
+// and remaining questions cumulative instead of losing earlier answers.
+const submittedClarifications = new Map();
 
 const reqInput = document.getElementById("requestInput");
 const charCount = document.getElementById("charCount");
@@ -42,8 +47,23 @@ const emptyState = document.getElementById("emptyState");
 const loadingState = document.getElementById("loadingState");
 const resultsContainer = document.getElementById("resultsContainer");
 const toastBanner = document.getElementById("toastBanner");
+const appHeader = document.querySelector(".app-header");
 
 let toastTimer = null;
+
+/* Keep sticky surfaces (tab strip) below the real header height, including the
+   two-row mobile header. This prevents the header from swallowing tab clicks. */
+function syncHeaderOffset() {
+  if (!appHeader) return;
+  const height = Math.ceil(appHeader.getBoundingClientRect().height);
+  document.documentElement.style.setProperty("--header-actual-h", `${height}px`);
+}
+
+syncHeaderOffset();
+window.addEventListener("resize", syncHeaderOffset);
+if (typeof ResizeObserver !== "undefined" && appHeader) {
+  new ResizeObserver(syncHeaderOffset).observe(appHeader);
+}
 
 /* Theme handling (stores UI theme preference only; never stores request data) */
 function initTheme() {
@@ -260,6 +280,9 @@ clearBtn.addEventListener("click", () => {
   manualChecklistItems.length = 0;
   checklistDoneState.clear();
   clarifiedAnswers.clear();
+  clarificationHistory.length = 0;
+  resolvedFindingIds.clear();
+  submittedClarifications.clear();
   document.querySelectorAll(".btn-chip").forEach((c) => c.classList.remove("active"));
   hideError();
   staleBanner.classList.add("hidden");
@@ -313,6 +336,8 @@ async function runReview() {
   checklistDoneState.clear();
   clarifiedAnswers.clear();
   clarificationHistory.length = 0;
+  resolvedFindingIds.clear();
+  submittedClarifications.clear();
   renderClarifyHistory();
   selectedFindingId = null;
   evidenceInspector.classList.add("hidden");
@@ -464,8 +489,9 @@ function renderAll(data) {
   renderOriginalViewer(data.original_text, evidenceSpans, false);
   renderScopeRadar(data.scope_radar);
   renderFindings(data.findings, data.ai_suggestions || []);
-  renderBrief(data.brief);
+  renderBrief(data.brief, data.findings);
   renderChecklist(data.checklist);
+  renderChecklistAcceptance(data.brief);
   renderQuestions(data.questions);
 }
 
@@ -775,7 +801,7 @@ function createFindingCard(f) {
   return card;
 }
 
-function renderBrief(brief) {
+function renderBrief(brief, findings = []) {
   const container = document.getElementById("briefFields");
   container.innerHTML = "";
   const schema = [
@@ -834,6 +860,79 @@ function renderBrief(brief) {
   });
 
   renderOpenItems(brief.open_items || []);
+  renderBriefContext(findings);
+}
+
+function renderBriefContext(findings) {
+  const active = (findings || []).filter((f) => !resolvedFindingIds.has(f.id));
+
+  const unclearList = document.getElementById("briefUnclearList");
+  if (unclearList) {
+    unclearList.innerHTML = "";
+    const unclear = active.filter((f) => f.label === "Unclear");
+    if (unclear.length === 0) {
+      const li = document.createElement("li");
+      li.className = "muted-xs";
+      li.textContent = "No unclear requirements detected.";
+      unclearList.appendChild(li);
+    } else {
+      unclear.forEach((f) => {
+        const li = document.createElement("li");
+        const category = document.createElement("strong");
+        category.textContent = `${f.category}: `;
+        const detail = document.createElement("span");
+        detail.textContent = f.title;
+        li.appendChild(category);
+        li.appendChild(detail);
+        if (f.evidence?.quote) {
+          const quote = document.createElement("q");
+          quote.textContent = f.evidence.quote;
+          li.appendChild(document.createTextNode(" — "));
+          li.appendChild(quote);
+        }
+        unclearList.appendChild(li);
+      });
+    }
+  }
+
+  const evidenceList = document.getElementById("briefEvidenceList");
+  if (evidenceList) {
+    evidenceList.innerHTML = "";
+    const seen = new Set();
+    active.forEach((f) => {
+      [f.evidence, ...(f.additional_evidence || [])].forEach((span) => {
+        if (!span || typeof span.start !== "number" || typeof span.end !== "number") return;
+        const key = `${span.start}:${span.end}:${span.quote}`;
+        if (seen.has(key)) return;
+        seen.add(key);
+        const li = document.createElement("li");
+        const meta = document.createElement("span");
+        meta.className = "evidence-meta";
+        meta.textContent = `${f.category} · ${f.title}`;
+        const quote = document.createElement("q");
+        quote.textContent = span.quote;
+        li.appendChild(meta);
+        li.appendChild(quote);
+        evidenceList.appendChild(li);
+      });
+    });
+    if (seen.size === 0) {
+      const li = document.createElement("li");
+      li.className = "muted-xs";
+      li.textContent = "No exact quotations available.";
+      evidenceList.appendChild(li);
+    }
+  }
+}
+
+function renderChecklistAcceptance(brief) {
+  const text = document.getElementById("checklistAcceptanceText");
+  if (!text) return;
+  const value = String(brief?.acceptance_criteria || "").trim();
+  text.textContent =
+    value && value !== "To be confirmed"
+      ? value
+      : "Not stated yet — confirm acceptance criteria with the client before sign-off.";
 }
 
 function renderOpenItems(items) {
@@ -1138,20 +1237,21 @@ async function applyClarification(q, ansInput, applyBtn, inlineErr, appliedBox) 
   applyBtn.disabled = true;
   applyBtn.textContent = "Re-evaluating...";
 
+  const previousClarification = submittedClarifications.get(q.id) || null;
+  submittedClarifications.set(q.id, {
+    question_id: q.id,
+    question_category: q.category,
+    question_text: q.question,
+    client_answer: answer,
+  });
+
   try {
     const res = await fetch("/api/clarify", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         original_text: currentReview.original_text,
-        clarifications: [
-          {
-            question_id: q.id,
-            question_category: q.category,
-            question_text: q.question,
-            client_answer: answer,
-          },
-        ],
+        clarifications: Array.from(submittedClarifications.values()),
       }),
     });
 
@@ -1163,6 +1263,8 @@ async function applyClarification(q, ansInput, applyBtn, inlineErr, appliedBox) 
     }
 
     if (!res.ok) {
+      if (previousClarification) submittedClarifications.set(q.id, previousClarification);
+      else submittedClarifications.delete(q.id);
       inlineErr.textContent = data?.message || `Could not apply clarification (HTTP ${res.status}).`;
       inlineErr.classList.remove("hidden");
       applyBtn.disabled = false;
@@ -1170,7 +1272,12 @@ async function applyClarification(q, ansInput, applyBtn, inlineErr, appliedBox) 
       return;
     }
 
-    const change = (data.changes && data.changes[0]) || null;
+    // The backend replays every session answer, so pick the change that
+    // belongs to this question instead of assuming it is the first one.
+    const change =
+      (data.changes || []).find((c) => c.question_id === q.id) ||
+      (data.changes || [])[data.changes.length - 1] ||
+      null;
     const fieldKey = change ? change.brief_field : "constraints";
     const ta = document.getElementById(`brief_${fieldKey}`);
     const tag = document.getElementById(`tag_${fieldKey}`);
@@ -1193,10 +1300,14 @@ async function applyClarification(q, ansInput, applyBtn, inlineErr, appliedBox) 
     if (src) src.classList.add("hidden");
 
     // Re-evaluate the brief, radar, open items, and remaining questions.
+    const previousOverall = currentReview.scope_radar?.overall_score ?? 0;
     if (data.updated_brief) {
       currentReview.brief = data.updated_brief;
       renderOpenItems(data.updated_brief.open_items || []);
     }
+    (data.resolved_finding_ids || []).forEach((id) => resolvedFindingIds.add(id));
+    renderBriefContext(currentReview.findings || []);
+    renderChecklistAcceptance(data.updated_brief || currentReview.brief);
     if (data.updated_scope_radar) {
       currentReview.scope_radar = data.updated_scope_radar;
       renderScopeRadar(currentReview.scope_radar);
@@ -1213,15 +1324,17 @@ async function applyClarification(q, ansInput, applyBtn, inlineErr, appliedBox) 
       question: q.question,
       answer: resolved,
       source: "user_provided",
-      changes: data.changes || [],
+      changes: (data.changes || []).filter(
+        (c) => !q.id || c.question_id === q.id
+      ),
       resolved: data.resolved_categories || [],
-      scoreBefore: data.summary?.score_before ?? 0,
-      scoreAfter: data.summary?.score_after ?? 0,
+      scoreBefore: previousOverall,
+      scoreAfter: data.summary?.score_after ?? previousOverall,
     });
     renderClarifyHistory();
     showAppliedAnswerBox(appliedBox, resolved, change);
 
-    const delta = data.summary?.score_delta ?? 0;
+    const delta = (data.summary?.score_after ?? previousOverall) - previousOverall;
     const sign = delta >= 0 ? "+" : "";
     showToast(
       `Clarification linked and re-evaluated (coverage ${sign}${delta}%). Original text untouched.`
@@ -1230,6 +1343,8 @@ async function applyClarification(q, ansInput, applyBtn, inlineErr, appliedBox) 
     // Re-render questions so resolved categories disappear.
     renderQuestions(currentReview.questions);
   } catch (_) {
+    if (previousClarification) submittedClarifications.set(q.id, previousClarification);
+    else submittedClarifications.delete(q.id);
     inlineErr.textContent = "Network error while contacting /api/clarify.";
     inlineErr.classList.remove("hidden");
     applyBtn.disabled = false;
