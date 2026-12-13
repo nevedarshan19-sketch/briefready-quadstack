@@ -409,7 +409,9 @@ function countContradictions(findings) {
 
 function updateIntelligence(review) {
   const findings = review.findings || [];
-  const confirmed = findings.filter((f) => f.label === "Confirmed").length;
+  const confirmed = findings.filter(
+    (f) => f.label === "Confirmed" && f.polarity !== "excluded"
+  ).length;
   const unclear = findings.filter((f) => f.label === "Unclear").length;
   const missing = findings.filter((f) => f.label === "Missing").length;
   const contradictions = countContradictions(findings);
@@ -648,7 +650,9 @@ function renderScopeRadar(radar) {
     const meta = document.createElement("div");
     meta.className = "cat-meta";
     const desc = CATEGORY_DESCRIPTIONS[cat.category] || "";
-    meta.textContent = `${desc} (${cat.confirmed_count} confirmed, ${cat.unclear_count} unclear, ${cat.missing_count} missing)`;
+    const excluded = cat.excluded_count || 0;
+    const excludedText = excluded > 0 ? `, ${excluded} excluded` : "";
+    meta.textContent = `${desc} (${cat.confirmed_count} confirmed, ${cat.unclear_count} unclear, ${cat.missing_count} missing${excludedText})`;
 
     const bar = document.createElement("div");
     bar.className = `cat-bar cat-bar-${cat.status}`;
@@ -1316,13 +1320,13 @@ async function applyClarification(q, ansInput, applyBtn, inlineErr, appliedBox) 
       currentReview.questions = data.remaining_questions;
     }
 
-    clarifiedAnswers.set(q.id, resolved);
+    clarifiedAnswers.set(q.id, answer);
     clarificationHistory.push({
       version: clarificationHistory.length + 1,
       at: new Date().toLocaleTimeString(),
       questionId: q.id,
       question: q.question,
-      answer: resolved,
+      answer: answer,
       source: "user_provided",
       changes: (data.changes || []).filter(
         (c) => !q.id || c.question_id === q.id
@@ -1332,7 +1336,7 @@ async function applyClarification(q, ansInput, applyBtn, inlineErr, appliedBox) 
       scoreAfter: data.summary?.score_after ?? previousOverall,
     });
     renderClarifyHistory();
-    showAppliedAnswerBox(appliedBox, resolved, change);
+    showAppliedAnswerBox(appliedBox, answer, change);
 
     const delta = (data.summary?.score_after ?? previousOverall) - previousOverall;
     const sign = delta >= 0 ? "+" : "";

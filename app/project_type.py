@@ -17,6 +17,7 @@ import re
 from typing import Dict, List, Sequence, Tuple
 
 from app.schemas import ClientQuestion
+from app.scope_language import is_negated_mention
 
 
 @dataclass(frozen=True)
@@ -84,7 +85,13 @@ def _matched_quotes(text: str) -> Tuple[List[str], List[str]]:
     seen_quotes = set()
 
     for key, _label, pattern in _PATTERNS:
-        matches = [m.group(0).strip() for m in pattern.finditer(text)]
+        # An excluded technology ("do not build a website") must never define
+        # the project type.
+        matches = [
+            m.group(0).strip()
+            for m in pattern.finditer(text)
+            if not is_negated_mention(text, m.start(), m.end())
+        ]
         if not matches:
             continue
         keys.append(key)

@@ -96,6 +96,19 @@ Overall score is the weighted mean. Partial scoring is explainable: a covered ca
 
 Project-type context is inferred only from explicit request wording: `website`, `application`, `logo_design`, `mixed`, or `unknown`. It is additive, deterministic, and never changes coverage. High-priority questions gain a concise `Scope context:` sentence for the detected type, and `project_type_reason` quotes the wording that supports the classification.
 
+Exclusion-aware parsing treats negated wording (`Do not build…`, `Not required.`, `Exclude…`, `No need for…`, `Out of scope.`, `Without…`, `Not yet.`) as a first-class decision. Excluded items keep their own exact evidence, appear in `brief.exclusions`, never define the project type, never appear in the checklist, are reported in `excluded_count`, and are never counted as missing requirements or as positive coverage.
+
+### 4.2a Mobile-domain questions
+
+For mobile requests the engine asks about decisions that actually change an app build:
+trainer/client roles, workout log fields, chat scope, account permissions,
+notifications, workout history and progress, iOS/Android release acceptance,
+integrations and app architecture, data privacy, and the real delivery date.
+Website page, hosting, menu, and catalogue questions are suppressed unless the
+request positively includes a website. Questions already answered by the request
+are not asked again, duplicate questions are removed, and each question keeps a
+`why_it_matters` explanation.
+
 ### 4.3 Contradiction detection
 
 The engine compares positive and negative clauses across the whole request. Negation binds to its object, so `"Patients should not have profiles"` negates `profiles`, not `patients`. A keyword that appears in both polarities produces an Unclear finding with dual exact evidence and a High-priority question.

@@ -132,7 +132,8 @@ Runs the deterministic analysis and, optionally, the AI suggestion step.
         "weight": 15,
         "confirmed_count": 1,
         "unclear_count": 0,
-        "missing_count": 0
+        "missing_count": 0,
+        "excluded_count": 0
       }
     ],
     "critical_gaps": ["Target Users", "Data, Security & Privacy"],
@@ -158,6 +159,7 @@ Runs the deterministic analysis and, optionally, the AI suggestion step.
 - `polarity`: `required | excluded | constraint | unknown`
 - `Confirmed` and `Unclear` **must** include an exact `EvidenceSpan`.
 - `Missing` **must not** include an `EvidenceSpan`.
+- Explicit exclusions are `label="Confirmed"` with `polarity="excluded"`, keep their own exact evidence, and appear in `brief.exclusions`. They never become checklist deliverables.
 - `additional_evidence` holds contrasting quotes for conflicts.
 - `source`: `rules | ai_suggestion | user_provided`
 
@@ -168,6 +170,8 @@ Runs the deterministic analysis and, optionally, the AI suggestion step.
 Weights sum to 100. `overall_score = round(Σ(score × weight) / 100)`.
 
 Partial scoring: a covered category with `n` remaining gaps scores `max(25, 100 − 25n)`. No coverage + unclear = `40`; no coverage = `0`.
+
+Exclusions are reported in `excluded_count`, never counted as confirmed coverage and never reported as missing. A category whose requirements were all explicitly excluded can be `complete` with no positive coverage.
 
 Project context is deterministic and additive: `project_type` is one of `website | application | logo_design | mixed | unknown`, `project_type_label` is human-readable, and `project_type_reason` quotes the exact request wording that supports it. It never changes scores. High-priority questions receive a concise `Scope context:` sentence tuned to the detected type.
 

@@ -16,6 +16,12 @@ from app.categories import (
     SCOPERADAR_CATEGORIES,
 )
 from app.nlp_helper import NlpSignals
+from app.scope_language import (
+    NEGATION_CUE_RE,
+    exclusion_cue,
+    first_positive_match,
+    is_negated_mention,
+)
 from app.schemas import (
     CategoryScore,
     CategoryStatus,
@@ -79,6 +85,88 @@ def _evidence_lock_span(original_text: str, start: int, end: int) -> EvidenceSpa
     return EvidenceSpan(quote=quote, start=start, end=end)
 
 
+_EXCLUSION_QUALIFIER_RE = re.compile(
+    r"\s+(?:yet|for\s+now|at\s+this\s+stage|currently|at\s+all|right\s+now)\b",
+    re.IGNORECASE,
+)
+
+
+def _trim_span(text: str, start: int, end: int) -> Tuple[int, int]:
+    while start < end and text[start].isspace():
+        start += 1
+    while end > start and text[end - 1].isspace():
+        end -= 1
+    return start, end
+
+
+def _exclusion_span(
+    original_text: str, start: int, end: int, cue: Tuple[int, int, str]
+) -> EvidenceSpan:
+    """Build a readable exclusion quotation that still passes EvidenceLock."""
+    cue_start, cue_end, side = cue
+    if side == "leading":
+        span_start = cue_start
+        between = original_text[cue_end:start]
+        last_sep = None
+        for sep in re.finditer(r"\b(?:or|and)\b|,", between, re.IGNORECASE):
+            last_sep = sep
+        if last_sep is not None:
+            span_start = cue_end + last_sep.end()
+            # Drop a leading verb so the quote reads as the excluded object
+            # ("handle billing yet" -> "billing yet"). Only when the quote
+            # starts after a separator, never when it starts at the cue.
+            verb = re.match(
+                r"\s*(?:build|create|make|handle|support|include|add|offer|"
+                r"provide|need|want|do|use|have|process|implement)\s+",
+                original_text[span_start:start],
+                re.IGNORECASE,
+            )
+            if verb:
+                span_start += verb.end()
+        span_end = end
+    else:
+        span_start = start
+        span_end = max(end, cue_end)
+
+    qualifier = _EXCLUSION_QUALIFIER_RE.match(original_text[span_end:])
+    if qualifier:
+        span_end += qualifier.end()
+
+    span_start, span_end = _trim_span(original_text, span_start, span_end)
+    return _evidence_lock_span(original_text, span_start, span_end)
+
+
+DETAIL_GAP_FEATURES = {"Workout logging", "In-app chat"}
+
+_DETAIL_PATTERNS = {
+    "Workout logging": (
+        r"\b(?:exercises?|sets?|reps?|repetitions?|weights?|duration|notes?|"
+        r"distance|calories|rounds?)\b"
+    ),
+    "In-app chat": (
+        r"\b(?:one[- ]to[- ]one|1:1|group\s+chat|attachments?|images?|files?|"
+        r"voice\s+notes?|messages?)\b"
+    ),
+}
+
+
+def _feature_detail_present(text: str, title: str) -> bool:
+    """True when the request already names concrete detail for a feature."""
+    pattern = _DETAIL_PATTERNS.get(title)
+    if not pattern:
+        return False
+    return first_positive_match(text, pattern) is not None
+
+_MOBILE_RE = r"\b(?:app|application|mobile|ios|android|smartphone)\b"
+
+
+def _has_confirmed_feature(findings: List[Finding], title: str) -> bool:
+    return any(
+        f.title == title and f.label == FindingLabel.CONFIRMED for f in findings
+    )
+
+
+
 def analyze_request(
     original_text: str, signals: NlpSignals
 ) -> Tuple[List[Finding], List[ClientQuestion], ScopeRadarReport]:
@@ -104,6 +192,10 @@ def analyze_request(
 
     def overlaps_existing(s: int, e: int) -> bool:
         return any(not (e <= us or s >= ue) for us, ue in used_spans)
+
+    is_mobile = (
+        first_positive_match(original_text, _MOBILE_RE) is not None
+    )
 
     # ------------------------------------------------------------------
     # 1. Objective & Business Goals
@@ -159,7 +251,96 @@ def analyze_request(
         )
 
     # ------------------------------------------------------------------
-    # 2. Features, Platforms & Exclusions (EvidenceLock: negation, uncertainty, conflicts)
+    # 2. Explicit exclusions (first-class) & confirmed platforms
+    # ------------------------------------------------------------------
+    # Exclusions are decisions, not gaps: keep their exact wording, and never
+    # let an excluded technology define the project type or create a checklist
+    # item. Conflicting mentions (include X / remove X) are left to the
+    # conflict detector below instead of being flattened into an exclusion.
+    exclusion_objects = [
+        ("Website", r"\b(?:website|web\s+site|webpage|web\s+page|landing\s+page)\b"),
+        ("Billing", r"\b(?:billing|invoic(?:e|es|ing)|subscription\s+billing)\b"),
+        ("Online payments", r"\bonline\s+payments?\b"),
+        ("Payments", r"\bpayments?\b"),
+        ("Shopping cart", r"\bshopping\s+cart\b|\bcheckout\b"),
+        ("Online booking", r"\bonline\s+booking\b|\btable\s+booking\b|\bappointment\s+booking\b"),
+        ("User accounts / login", r"\blogin\b|\buser\s+accounts?\b|\bsign\s*up\b"),
+        ("In-app chat", r"\bchat\b|\bmessaging\b"),
+        ("Workout logging", r"\bworkout\s+logs?\b|\bworkout\s+tracking\b"),
+        ("Notifications", r"\bpush\s+notifications?\b|\bnotifications?\b"),
+        ("Admin panel", r"\badmin\s+panel\b|\badmin\s+dashboard\b"),
+        ("Logo design", r"\b(?:a\s+)?logo\b"),
+    ]
+    exclusion_spans: List[Tuple[int, int]] = []
+    seen_exclusions: set = set()
+
+    for excl_title, excl_pat in exclusion_objects:
+        matches = list(re.finditer(excl_pat, original_text, re.IGNORECASE))
+        if not matches:
+            continue
+        cues = [
+            exclusion_cue(original_text, m.start(), m.end()) for m in matches
+        ]
+        if any(c is not None for c in cues) and any(c is None for c in cues):
+            # Mixed positive/negative mentions -> conflict handling.
+            continue
+
+        for match, cue in zip(matches, cues):
+            if cue is None:
+                continue
+            key = excl_title.lower()
+            if key in seen_exclusions:
+                break
+            span = _exclusion_span(
+                original_text, match.start(), match.end(), cue
+            )
+            if any(
+                not (span.end <= s or span.start >= e)
+                for s, e in exclusion_spans
+            ):
+                continue
+            seen_exclusions.add(key)
+            exclusion_spans.append((span.start, span.end))
+            used_spans.append((span.start, span.end))
+            findings.append(
+                Finding(
+                    id=next_fid(),
+                    category="Timeline, Budget & Constraints",
+                    label=FindingLabel.CONFIRMED,
+                    polarity=FindingPolarity.EXCLUDED,
+                    title=f"{excl_title} excluded",
+                    detail=span.quote,
+                    evidence=span,
+                    source=FindingSource.RULES,
+                )
+            )
+
+    # Explicit platforms are confirmed requirements, never questions.
+    for platform_label, platform_pat in (
+        ("iOS", r"\bios\b"),
+        ("Android", r"\bandroid\b"),
+    ):
+        for match in re.finditer(platform_pat, original_text, re.IGNORECASE):
+            if is_negated_mention(original_text, match.start(), match.end()):
+                continue
+            span = _evidence_lock_span(original_text, match.start(), match.end())
+            findings.append(
+                Finding(
+                    id=next_fid(),
+                    category="Functional Requirements",
+                    label=FindingLabel.CONFIRMED,
+                    polarity=FindingPolarity.REQUIRED,
+                    title=f"{platform_label} platform",
+                    detail=f"{platform_label} platform",
+                    evidence=span,
+                    source=FindingSource.RULES,
+                )
+            )
+            used_spans.append((span.start, span.end))
+            break
+
+    # ------------------------------------------------------------------
+    # 2a. Features, platforms & exclusions (EvidenceLock: negation, uncertainty, conflicts)
     # ------------------------------------------------------------------
     feature_specs = [
         (r"\bonline\s+booking\b|\btable\s+booking\b|\bappointment\s+booking\b", "Online booking"),
@@ -171,7 +352,12 @@ def analyze_request(
         (r"\b\d+\s+instagram\s+posts?\b|\binstagram\s+posts?\b", "Instagram posts"),
         (r"\b(?:a\s+)?logo\b", "Logo design"),
         (r"\b\d+\s+pages?\b", "Page count"),
-        (r"\b(?:android|ios|web)\b", "Target platform"),
+        (r"\bworkout\s+logs?\b|\bworkout\s+tracking\b|\bworkout\s+journal\b", "Workout logging"),
+        (r"\bchat\b|\bin-app\s+messag(?:e|es|ing)\b|\bmessaging\b", "In-app chat"),
+        (r"\bprogress\s+tracking\b|\bworkout\s+history\b|\bprogress\s+history\b", "Progress tracking"),
+        (r"\bpush\s+notifications?\b|\bnotifications?\b", "Notifications"),
+        (r"\broles?\b|\bpermissions?\b", "User roles & permissions"),
+        (r"\bbilling\b|\bsubscriptions?\b|\binvoic(?:e|es|ing)\b", "Billing"),
         (r"\blike\s+(?:uber|airbnb|amazon|swiggy|zomato|netflix)\b", "Vague product comparison"),
     ]
 
@@ -181,30 +367,34 @@ def analyze_request(
             continue
 
         # Evaluate polarity of every occurrence for conflict detection
-        states: List[Tuple[re.Match, str]] = []
+        states: List[Tuple[re.Match, str, Optional[Tuple[int, int, str]]]] = []
         for m in matches:
-            # Skip if already captured inside a larger span of the exact same feature (e.g., 'online payments' vs 'payments')
-            if overlaps_existing(m.start(), m.end()) and feat_title == "Payments":
+            if any(
+                not (m.end() <= s or m.start() >= e)
+                for s, e in exclusion_spans
+            ):
+                # Already recorded as a first-class exclusion above.
                 continue
+            cue = exclusion_cue(original_text, m.start(), m.end())
             clause = _clause_window(original_text, m.start(), m.end())
-            if NEGATION_RE.search(clause):
-                states.append((m, "excluded"))
+            if cue is not None:
+                states.append((m, "excluded", cue))
             elif UNCERTAINTY_RE.search(clause) or feat_title == "Vague product comparison":
-                states.append((m, "unclear"))
+                states.append((m, "unclear", None))
             else:
-                states.append((m, "required"))
+                states.append((m, "required", None))
 
         if not states:
             continue
 
-        unique_states = {st for _, st in states}
-        first_m, first_state = states[0]
+        unique_states = {st for _, st, _cue in states}
+        first_m, first_state, first_cue = states[0]
         span = _evidence_lock_span(original_text, first_m.start(), first_m.end())
 
         if len(unique_states) > 1:
             # Conflict detected -> Unclear, preserving exact spans for contrasting statements
             spans_by_state: Dict[str, EvidenceSpan] = {}
-            for m, st in states:
+            for m, st, _cue in states:
                 if st not in spans_by_state:
                     spans_by_state[st] = _expand_conflict_span(original_text, m)
             ordered_spans = list(spans_by_state.values())
@@ -238,20 +428,10 @@ def analyze_request(
                 )
             )
         elif first_state == "excluded":
-            c_start, c_end = _clause_bounds(original_text, first_m.start(), first_m.end(), left=40, right=40)
-            local_clause = original_text[c_start:c_end]
-            neg_clause = re.search(
-                rf"(?:do\s+not|don't|dont|without|no|never|exclude|excluding|remove|skip)\s+(?:need\s+|include\s+)?{pat}|{pat}\s+(?:are|is)?\s*(?:not\s+required|not\s+needed|excluded|removed)",
-                local_clause,
-                re.IGNORECASE,
+            span = _exclusion_span(
+                original_text, first_m.start(), first_m.end(), first_cue
             )
-            if neg_clause:
-                span = _evidence_lock_span(
-                    original_text,
-                    c_start + neg_clause.start(),
-                    c_start + neg_clause.end(),
-                )
-            used_spans.append((span.start, span.end))
+            used_spans.append((span.start, span.end()))
             findings.append(
                 Finding(
                     id=next_fid(),
@@ -305,13 +485,37 @@ def analyze_request(
                     evidence=span,
                 )
             )
+            if feat_title in DETAIL_GAP_FEATURES and not _feature_detail_present(
+                original_text, feat_title
+            ):
+                findings.append(
+                    Finding(
+                        id=next_fid(),
+                        category="Functional Requirements",
+                        label=FindingLabel.UNCLEAR,
+                        polarity=FindingPolarity.UNKNOWN,
+                        title=f"{feat_title} details not specified",
+                        detail=(
+                            f"The high-level need is confirmed by '{span.quote}', "
+                            "but the required data fields, flows, and acceptance "
+                            "details are not stated."
+                        ),
+                        evidence=span,
+                        needs_review=True,
+                        reason=(
+                            "High-level scope is confirmed; implementation detail "
+                            "still needs client input."
+                        ),
+                    )
+                )
 
     # Flag missing platform if request is for an app and no platform was mentioned
-    if re.search(r"\bapp\b|\bapplication\b", original_text, re.IGNORECASE) and not re.search(
-        r"\b(?:android|ios|web|cross[- ]platform|flutter|react\s+native)\b",
+    app_mention = first_positive_match(original_text, r"\b(?:app|application)\b")
+    platform_named = first_positive_match(
         original_text,
-        re.IGNORECASE,
-    ):
+        r"\b(?:android|ios|web|cross[- ]platform|flutter|react\s+native)\b",
+    )
+    if app_mention is not None and platform_named is None:
         findings.append(
             Finding(
                 id=next_fid(),
@@ -333,8 +537,148 @@ def analyze_request(
             )
         )
 
-    # Flag missing page/feature breakdown for websites when no pages are specified
-    if re.search(r"\bwebsite\b|\bsite\b", original_text, re.IGNORECASE) and not re.search(
+    # Mobile-domain decisions: roles, permissions, notifications, and
+    # history/progress. Questions are emitted only for decisions that are not
+    # already answered, and the wording stays inside the app domain.
+    if is_mobile:
+        roles_match = first_positive_match(
+            original_text,
+            r"\b(?:user\s+roles?|roles?|user\s+accounts?|accounts?|login|sign\s*up)\b",
+        )
+        permissions_match = first_positive_match(
+            original_text,
+            r"\b(?:permissions?|access\s+rights?|privileges?)\b",
+        )
+
+        if roles_match is None:
+            findings.append(
+                Finding(
+                    id=next_fid(),
+                    category="Functional Requirements",
+                    label=FindingLabel.MISSING,
+                    polarity=FindingPolarity.UNKNOWN,
+                    title="User roles not stated",
+                    detail="To be confirmed",
+                )
+            )
+            questions.append(
+                ClientQuestion(
+                    id=next_qid(),
+                    priority=QuestionPriority.HIGH,
+                    category="Functional Requirements",
+                    question="Which user roles should the app support (for example, personal trainer and client)?",
+                    why_it_matters="Role separation changes the data model, permissions, and navigation.",
+                    blocks=["scope", "cost"],
+                )
+            )
+
+        if permissions_match is None:
+            findings.append(
+                Finding(
+                    id=next_fid(),
+                    category="Functional Requirements",
+                    label=FindingLabel.MISSING,
+                    polarity=FindingPolarity.UNKNOWN,
+                    title="Account permissions for each role not stated",
+                    detail="To be confirmed",
+                )
+            )
+            questions.append(
+                ClientQuestion(
+                    id=next_qid(),
+                    priority=QuestionPriority.MEDIUM,
+                    category="Functional Requirements",
+                    question="What can each role view or change (account permissions)?",
+                    why_it_matters="Permissions determine data access, security, and admin controls.",
+                    blocks=["scope", "acceptance"],
+                )
+            )
+
+        if first_positive_match(
+            original_text,
+            r"\b(?:push\s+notifications?|notifications?)\b",
+        ) is None:
+            findings.append(
+                Finding(
+                    id=next_fid(),
+                    category="Functional Requirements",
+                    label=FindingLabel.MISSING,
+                    polarity=FindingPolarity.UNKNOWN,
+                    title="Notification requirements not stated",
+                    detail="To be confirmed",
+                )
+            )
+            questions.append(
+                ClientQuestion(
+                    id=next_qid(),
+                    priority=QuestionPriority.MEDIUM,
+                    category="Functional Requirements",
+                    question="Should the app send push notifications (for example, workout reminders or new chat messages)?",
+                    why_it_matters="Notifications add backend events, permission prompts, and testing scope.",
+                    blocks=["scope", "timing"],
+                )
+            )
+
+        if _has_confirmed_feature(findings, "Workout logging"):
+            if first_positive_match(
+                original_text,
+                r"\b(?:workout\s+history|progress\s+tracking|progress\s+history|history|progress)\b",
+            ) is None:
+                findings.append(
+                    Finding(
+                        id=next_fid(),
+                        category="Functional Requirements",
+                        label=FindingLabel.MISSING,
+                        polarity=FindingPolarity.UNKNOWN,
+                        title="Workout history and progress tracking not specified",
+                        detail="To be confirmed",
+                    )
+                )
+                questions.append(
+                    ClientQuestion(
+                        id=next_qid(),
+                        priority=QuestionPriority.MEDIUM,
+                        category="Functional Requirements",
+                        question="What should workout history and progress tracking show (past sessions, charts, personal records)?",
+                        why_it_matters="History and progress views change data storage and UI scope.",
+                        blocks=["scope", "acceptance"],
+                    )
+                )
+
+            if not _feature_detail_present(original_text, "Workout logging"):
+                questions.append(
+                    ClientQuestion(
+                        id=next_qid(),
+                        priority=QuestionPriority.HIGH,
+                        category="Functional Requirements",
+                        question="Which data should each workout log capture (exercises, sets, reps, weights, duration, notes)?",
+                        why_it_matters="'workout logs' is confirmed, but the fields and flows are not specified.",
+                        blocks=["scope", "cost"],
+                    )
+                )
+
+        if _has_confirmed_feature(findings, "In-app chat") and not _feature_detail_present(
+            original_text, "In-app chat"
+        ):
+            questions.append(
+                ClientQuestion(
+                    id=next_qid(),
+                    priority=QuestionPriority.HIGH,
+                    category="Functional Requirements",
+                    question="What should chat support (one-to-one trainer-client messages, group chat, attachments)?",
+                    why_it_matters="'chat' is confirmed, but participants, message types, and history are not specified.",
+                    blocks=["scope", "cost"],
+                )
+            )
+
+    # Flag missing page/feature breakdown only for a positive website request
+    website_pattern = r"\b(?:website|web\s+site|webpage|web\s+page)\b"
+    website_mention = first_positive_match(original_text, website_pattern)
+    website_conflict = website_mention is not None and any(
+        is_negated_mention(original_text, m.start(), m.end())
+        for m in re.finditer(website_pattern, original_text, re.IGNORECASE)
+    )
+    if website_mention is not None and not website_conflict and not re.search(
         r"\b\d+\s+pages?\b|\bhome\b|\babout\b|\bcontact\b|\bmenu\b",
         original_text,
         re.IGNORECASE,
@@ -360,16 +704,15 @@ def analyze_request(
             )
         )
 
-    # Flag missing authentication/user roles only for interactive/transactional software
-    if re.search(
+    # Flag missing authentication/user roles only for interactive/transactional
+    # software that is not already handled by the mobile-domain block above.
+    if not is_mobile and first_positive_match(
+        original_text,
         r"\b(?:app|application|platform|dashboard|portal|online\s+store|e-commerce|booking)\b",
+    ) is not None and first_positive_match(
         original_text,
-        re.IGNORECASE,
-    ) and not re.search(
         r"\b(?:login|accounts?|sign\s*up|auth(?:entication)?|roles?|admin|guest\s+checkout)\b",
-        original_text,
-        re.IGNORECASE,
-    ):
+    ) is None:
         findings.append(
             Finding(
                 id=next_fid(),
@@ -401,8 +744,8 @@ def analyze_request(
     CONTRADICTION_STOPWORDS = {
         "online", "required", "needed", "needs", "include", "includes",
         "including", "remove", "removed", "build", "built", "make", "makes",
-        "create", "creates", "design", "designs", "develop", "website",
-        "websites", "project", "projects", "client", "clients", "please",
+        "create", "creates", "design", "designs", "develop",
+        "project", "projects", "client", "clients", "please",
         "should", "would", "could", "their", "there", "these", "those",
         "which", "while", "about", "after", "before", "using", "with",
         "from", "that", "this", "have", "will", "want", "also", "some",
@@ -555,7 +898,11 @@ def analyze_request(
                 id=next_qid(),
                 priority=QuestionPriority.MEDIUM,
                 category="UI/UX",
-                question="Can you share 2-3 reference links or examples showing the style you want?",
+                question=(
+                    "Can you share 2-3 reference apps or screens showing the style you want?"
+                    if is_mobile
+                    else "Can you share 2-3 reference links or examples showing the style you want?"
+                ),
                 why_it_matters="Turns subjective words like 'modern' or 'simple' into clear visual targets.",
                 blocks=["acceptance"],
             )
@@ -766,7 +1113,11 @@ def analyze_request(
                 category="Deliverables & Acceptance",
                 label=FindingLabel.MISSING,
                 polarity=FindingPolarity.UNKNOWN,
-                title="Who supplies text, photos, and assets is not stated",
+                title=(
+                    "Who supplies app content and assets is not stated"
+                    if is_mobile
+                    else "Who supplies text, photos, and assets is not stated"
+                ),
                 detail="To be confirmed",
             )
         )
@@ -775,7 +1126,11 @@ def analyze_request(
                 id=next_qid(),
                 priority=QuestionPriority.HIGH,
                 category="Deliverables & Acceptance",
-                question="Who will supply the copy, photos, menu/product data, and brand assets?",
+                question=(
+                    "Who will supply the app content (exercise library, trainer profiles, images, copy)?"
+                    if is_mobile
+                    else "Who will supply the copy, photos, menu/product data, and brand assets?"
+                ),
                 why_it_matters="Unclear content ownership is a leading cause of project delays.",
                 blocks=["scope", "timing"],
             )
@@ -816,9 +1171,15 @@ def analyze_request(
         questions.append(
             ClientQuestion(
                 id=next_qid(),
-                priority=QuestionPriority.LOW,
+                priority=(
+                    QuestionPriority.MEDIUM if is_mobile else QuestionPriority.LOW
+                ),
                 category="Deliverables & Acceptance",
-                question="What counts as done (hosting, file formats, number of revisions) before final sign-off?",
+                question=(
+                    "What counts as done for the iOS and Android release (store submission, test build, sign-off)?"
+                    if is_mobile
+                    else "What counts as done (hosting, file formats, number of revisions) before final sign-off?"
+                ),
                 why_it_matters="Prevents scope creep and disputes at handover.",
                 blocks=["acceptance"],
             )
@@ -830,13 +1191,14 @@ def analyze_request(
     audience_patterns = (
         r"\bfor\s+(?:my|our)\s+[A-Za-z][\w-]*",
         r"\btarget(?:ed)?\s+(?:at|audience|users|customers)\b",
+        r"\bfor\s+(?:[A-Za-z]+\s+){0,2}(?:trainers?|coaches?|clients?|customers?|members?|users?|students?|patients?|professionals?|athletes?|players?|teams?|businesses?|owners?|managers?|staff|employees?)\b",
         r"\bfor\s+(?:customers|clients|students|patients|users|tourists|professionals|kids|children|adults|women|men|seniors)\b",
         r"\b(?:b2b|b2c|enterprise|small\s+business)\b",
         r"\b(?:end\s+users?|target\s+audience)\b",
     )
     audience_match = None
     for pat in audience_patterns:
-        audience_match = re.search(pat, original_text, re.IGNORECASE)
+        audience_match = first_positive_match(original_text, pat)
         if audience_match:
             break
     if audience_match and audience_match.group(0).lower() in (
@@ -919,12 +1281,37 @@ def analyze_request(
                 detail="To be confirmed",
             )
         )
+        payments_excluded = any(
+            f.polarity == FindingPolarity.EXCLUDED
+            and ("billing" in f.title.lower() or "payment" in f.title.lower())
+            for f in findings
+        )
+        if is_mobile:
+            tech_question = (
+                "Are there required integrations (backend sync, analytics, health data) "
+                "or a preferred app tech stack?"
+            )
+            if payments_excluded:
+                tech_question = (
+                    "Are there required integrations (backend sync, analytics, health data) "
+                    "or a preferred app tech stack? Billing is excluded from this phase."
+                )
+        else:
+            tech_question = (
+                "Are there required integrations (payments, CRM, WhatsApp, analytics) "
+                "or a preferred tech stack?"
+            )
+            if payments_excluded:
+                tech_question = (
+                    "Are there required integrations (CRM, WhatsApp, analytics) or a "
+                    "preferred tech stack? Billing is excluded from this phase."
+                )
         questions.append(
             ClientQuestion(
                 id=next_qid(),
                 priority=QuestionPriority.MEDIUM,
                 category="Technical & Integrations",
-                question="Are there required integrations (payments, CRM, WhatsApp, analytics) or a preferred tech stack?",
+                question=tech_question,
                 why_it_matters="Integrations and stack choices change effort, cost, and hosting.",
                 blocks=["scope", "cost", "timing"],
             )
@@ -991,7 +1378,17 @@ def analyze_request(
 
     for cat in SCOPERADAR_CATEGORIES:
         cat_f = [f for f in findings if f.category == cat]
-        conf = sum(1 for f in cat_f if f.label == FindingLabel.CONFIRMED)
+        # Excluded items are decisions, not coverage: they never count as
+        # confirmed requirements and they are never reported as missing.
+        excl = sum(
+            1 for f in cat_f if f.polarity == FindingPolarity.EXCLUDED
+        )
+        conf = sum(
+            1
+            for f in cat_f
+            if f.label == FindingLabel.CONFIRMED
+            and f.polarity != FindingPolarity.EXCLUDED
+        )
         uncl = sum(1 for f in cat_f if f.label == FindingLabel.UNCLEAR)
         miss = sum(1 for f in cat_f if f.label == FindingLabel.MISSING)
 
@@ -1007,7 +1404,17 @@ def analyze_request(
             score = max(25, 100 - 25 * open_gaps)
         elif uncl > 0:
             status = CategoryStatus.PARTIAL
-            score = 40
+            # An unclear-only category is worth 40, but real missing decisions
+            # must still count so answering one question can never lower the
+            # score relative to the initial review.
+            score = 40 if miss == 0 else max(25, 100 - 25 * (uncl + miss))
+        elif excl > 0 and open_gaps == 0:
+            # Everything in this category was explicitly excluded.
+            status = CategoryStatus.COMPLETE
+            score = 100
+        elif excl > 0:
+            status = CategoryStatus.PARTIAL
+            score = max(25, 100 - 25 * open_gaps)
         else:
             status = CategoryStatus.MISSING
             score = 0
@@ -1024,6 +1431,7 @@ def analyze_request(
                 confirmed_count=conf,
                 unclear_count=uncl,
                 missing_count=miss,
+                excluded_count=excl,
             )
         )
 

@@ -102,6 +102,10 @@ class CategoryScore(BaseModel):
     confirmed_count: int = 0
     unclear_count: int = 0
     missing_count: int = 0
+    excluded_count: int = Field(
+        default=0,
+        description="Explicit exclusions recorded for this category; they never count as missing requirements",
+    )
 
 
 class ScopeRadarReport(BaseModel):

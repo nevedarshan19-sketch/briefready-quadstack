@@ -666,5 +666,302 @@ class TestBriefReadyComplete(unittest.TestCase):
         self.assertEqual(priorities, sorted(priorities, key=lambda p: rank[p]))
 
 
+    # ------------------------------------------------------------------
+    # Round 3: critical intelligence regression
+    # ------------------------------------------------------------------
+    MOBILE_REGRESSION = (
+        "Launch by next month maybe. Need an iOS and Android app for personal "
+        "trainers with workout logs and chat. Do not build a website or handle "
+        "billing yet. Keep the UI clean and modern."
+    )
+
+    def _review(self, text: str) -> dict:
+        res = self.client.post("/api/review", json={"text": text})
+        self.assertEqual(res.status_code, 200, res.text)
+        return res.json()
+
+    def test_round3_mobile_regression_request(self) -> None:
+        text = self.MOBILE_REGRESSION
+        data = self._review(text)
+        radar = data["scope_radar"]
+
+        # 1) Project type must ignore the excluded website mention.
+        self.assertEqual(radar["project_type"], "application")
+        self.assertEqual(radar["project_type_label"], "Application")
+
+        findings = data["findings"]
+        by_title = {f["title"]: f for f in findings}
+
+        # EvidenceLock: every quote is an exact slice of the untouched text.
+        for f in findings:
+            if f["label"] in ("Confirmed", "Unclear"):
+                ev = f["evidence"]
+                self.assertIsNotNone(ev, f["title"])
+                self.assertEqual(text[ev["start"] : ev["end"]], ev["quote"])
+                for extra in f.get("additional_evidence", []):
+                    self.assertEqual(
+                        text[extra["start"] : extra["end"]], extra["quote"]
+                    )
+
+        # 2) Platforms and mobile features are confirmed, with exact evidence.
+        for platform in ("iOS platform", "Android platform"):
+            self.assertEqual(by_title[platform]["label"], "Confirmed")
+            self.assertIn(
+                by_title[platform]["evidence"]["quote"].lower(),
+                text.lower(),
+            )
+        for feature in ("Workout logging", "In-app chat"):
+            self.assertEqual(by_title[feature]["label"], "Confirmed")
+            self.assertIn(
+                by_title[feature]["evidence"]["quote"].lower(), text.lower()
+            )
+            detail = by_title[f"{feature} details not specified"]
+            self.assertEqual(detail["label"], "Unclear")
+            self.assertTrue(detail["needs_review"])
+
+        # 3) Exclusions are first-class, with their own exact evidence.
+        exclusions = [
+            f for f in findings if f.get("polarity") == "excluded"
+        ]
+        excluded_titles = {f["title"] for f in exclusions}
+        self.assertIn("Website excluded", excluded_titles)
+        self.assertIn("Billing excluded", excluded_titles)
+        for f in exclusions:
+            self.assertEqual(f["label"], "Confirmed")
+            self.assertTrue(
+                text[f["evidence"]["start"] : f["evidence"]["end"]]
+                == f["evidence"]["quote"]
+            )
+        website_ex = next(f for f in exclusions if f["title"] == "Website excluded")
+        self.assertIn(website_ex["evidence"]["quote"].lower(), text.lower())
+        self.assertIn("website", website_ex["evidence"]["quote"].lower())
+
+        # 4) Confirmed requirements and exclusions reach the brief/checklist.
+        brief = data["brief"]
+        self.assertIn("personal trainer", brief["target_users"].lower())
+        functional = " ".join(brief["functional_requirements"]).lower()
+        self.assertIn("workout logs", functional)
+        self.assertIn("chat", functional)
+        self.assertNotIn("website", functional)
+        self.assertIn("website", " ".join(brief["exclusions"]).lower())
+        self.assertIn("billing", " ".join(brief["exclusions"]).lower())
+        checklist_tasks = " ".join(c["task"].lower() for c in data["checklist"])
+        self.assertIn("workout logs", checklist_tasks)
+        self.assertIn("chat", checklist_tasks)
+        self.assertNotIn("website", checklist_tasks)
+
+        # 5) Questions stay in the mobile domain, cover the real decisions, and
+        # never ask about website pages/hosting/menus or an excluded feature.
+        questions = [q["question"] for q in data["questions"]]
+        lowered = [q.lower() for q in questions]
+        for forbidden in ("website", "web site", "hosting", "pages", "menu", "catalog"):
+            self.assertFalse(
+                any(forbidden in q for q in lowered),
+                f"mobile question mentions {forbidden!r}: {questions}",
+            )
+        for topic in (
+            "roles",
+            "workout log",
+            "chat",
+            "permissions",
+            "notifications",
+            "history",
+            "privacy",
+            "due date",
+        ):
+            self.assertTrue(
+                any(topic in q for q in lowered),
+                f"missing mobile question about {topic!r}",
+            )
+        self.assertEqual(len(questions), len(set(lowered)), "duplicate questions")
+        for q in data["questions"]:
+            self.assertTrue(q["why_it_matters"].strip())
+
+        # 6) Exclusions are decisions, not gaps: they do not become missing
+        # findings and they do not inflate confirmed coverage.
+        for f in findings:
+            if f["label"] == "Missing":
+                self.assertNotIn("website", f["title"].lower())
+                self.assertNotIn("billing", f["title"].lower())
+        timeline = next(
+            c for c in radar["categories"]
+            if c["category"] == "Timeline, Budget & Constraints"
+        )
+        self.assertGreaterEqual(timeline["excluded_count"], 2)
+        functional_cat = next(
+            c for c in radar["categories"]
+            if c["category"] == "Functional Requirements"
+        )
+        self.assertGreaterEqual(functional_cat["confirmed_count"], 4)
+
+        # 7) The uncertain deadline is not treated as confirmed.
+        vague = [f for f in findings if f["label"] == "Unclear" and "timeline" in f["title"].lower()]
+        self.assertTrue(vague)
+        self.assertEqual(brief["timeline"], "To be confirmed")
+
+    def test_round3_website_and_exclusion_negation_cases(self) -> None:
+        # A normal website request still classifies as a website, and a
+        # trailing negation stays an exclusion.
+        text = (
+            "Build a modern restaurant website with online booking. "
+            "Budget is Rs 15,000. Deliver it ASAP. Online payments are not required."
+        )
+        data = self._review(text)
+        self.assertEqual(data["scope_radar"]["project_type"], "website")
+        exclusions = [
+            f for f in data["findings"] if f.get("polarity") == "excluded"
+        ]
+        self.assertTrue(any("payment" in f["title"].lower() for f in exclusions))
+        self.assertIn("online payments", " ".join(data["brief"]["exclusions"]).lower())
+
+        # Excluding the website must not reclassify an app as mixed.
+        text = "Build an iOS app for personal trainers with workout logs. Do not build a website."
+        data = self._review(text)
+        self.assertEqual(data["scope_radar"]["project_type"], "application")
+        self.assertTrue(
+            any(
+                f["title"] == "Website excluded"
+                for f in data["findings"]
+            )
+        )
+        self.assertFalse(
+            any("pages" in f["title"].lower() for f in data["findings"])
+        )
+
+        # Every supported negation form produces a first-class exclusion.
+        cases = {
+            "Need a fitness app for personal trainers. Exclude billing.": "billing",
+            "Build an iOS app for personal trainers without a website.": "website",
+            "Build a restaurant website. No need for online payments.": "online payments",
+            "Need a booking app for clients. Out of scope: billing.": "billing",
+            "Need a booking app for clients. Billing not yet.": "billing",
+        }
+        for case_text, object_name in cases.items():
+            case = self._review(case_text)
+            excluded = [
+                f for f in case["findings"] if f.get("polarity") == "excluded"
+            ]
+            self.assertTrue(
+                any(object_name in f["evidence"]["quote"].lower() for f in excluded),
+                case_text,
+            )
+            self.assertNotEqual(case["scope_radar"]["project_type"], "mixed")
+
+        # A negation elsewhere in the sentence must not exclude a positive
+        # object after a contrast ("don't have a budget yet, but need a website").
+        contrast = self._review(
+            "We don't have a budget yet, but need a restaurant website with online booking."
+        )
+        self.assertEqual(contrast["scope_radar"]["project_type"], "website")
+        self.assertFalse(
+            any(
+                f.get("polarity") == "excluded"
+                and "website" in f["title"].lower()
+                for f in contrast["findings"]
+            )
+        )
+
+    def test_round3_answered_details_are_not_asked_again(self) -> None:
+        data = self._review(
+            "Need an iOS app for personal trainers with workout logs capturing "
+            "exercises, sets, reps, weights, duration and notes, plus chat with "
+            "one-to-one messages and attachments."
+        )
+        questions = " ".join(q["question"].lower() for q in data["questions"])
+        self.assertNotIn("which data should each workout log capture", questions)
+        self.assertNotIn("what should chat support", questions)
+        self.assertFalse(
+            any(
+                "details not specified" in f["title"].lower()
+                for f in data["findings"]
+            )
+        )
+
+    def test_round3_uncertain_deadline_and_contradictions(self) -> None:
+        data = self._review("Build a restaurant website. Launch by next month maybe.")
+        timeline_findings = [
+            f for f in data["findings"] if "timeline" in f["title"].lower()
+        ]
+        self.assertTrue(timeline_findings)
+        self.assertTrue(
+            all(f["label"] == "Unclear" for f in timeline_findings)
+        )
+        self.assertEqual(data["brief"]["timeline"], "To be confirmed")
+        self.assertTrue(
+            any("date" in q["question"].lower() for q in data["questions"])
+        )
+
+        text = (
+            "We need a customer portal for patients. The portal must support "
+            "user profiles. Patients should not have profiles."
+        )
+        data = self._review(text)
+        contradictions = [
+            f for f in data["findings"] if "contradiction" in f["title"].lower()
+        ]
+        self.assertTrue(contradictions)
+        for cf in contradictions:
+            self.assertEqual(cf["label"], "Unclear")
+            self.assertGreaterEqual(len(cf["additional_evidence"]), 1)
+            for span in [cf["evidence"], *cf["additional_evidence"]]:
+                self.assertEqual(
+                    text[span["start"] : span["end"]], span["quote"]
+                )
+
+    def test_round3_missing_audience_and_empty_input(self) -> None:
+        data = self._review("Build a website with online booking.")
+        audience = [
+            f for f in data["findings"] if f["category"] == "Target Users"
+        ]
+        self.assertTrue(audience)
+        self.assertTrue(all(f["label"] == "Missing" for f in audience))
+        for f in audience:
+            self.assertIsNone(f["evidence"])
+
+        for payload in ({}, {"text": ""}, {"text": "   "}):
+            res = self.client.post("/api/review", json=payload)
+            self.assertIn(res.status_code, (400, 422))
+            self.assertNotEqual(res.status_code, 500)
+
+        # Empty and one-word requests never crash.
+        short = self.client.post("/api/review", json={"text": "hey"})
+        self.assertEqual(short.status_code, 400)
+
+    def test_round3_duplicate_answers_and_refresh_safety(self) -> None:
+        text = "Build a restaurant website."
+        first = self._review(text)
+        # Repeated refreshes are deterministic and stateless.
+        second = self._review(text)
+        self.assertEqual(first, second)
+        self.assertFalse(self.client.get("/api/health").json()["stores_requests"])
+
+        budget_q = next(
+            q for q in first["questions"] if "budget" in q["question"].lower()
+        )
+        item = {
+            "question_id": budget_q["id"],
+            "question_category": budget_q["category"],
+            "question_text": budget_q["question"],
+            "client_answer": "Rs 25,000",
+        }
+        res = self.client.post(
+            "/api/clarify",
+            json={"original_text": text, "clarifications": [item, item]},
+        )
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertEqual(len(body["changes"]), 1)
+        self.assertEqual(len(body["clarifications"]), 1)
+        self.assertEqual(body["summary"]["questions_resolved"], 1)
+        self.assertEqual(body["updated_brief"]["budget"], "Rs 25,000")
+
+        # Replaying the same cumulative answer must not duplicate it.
+        replay = self.client.post(
+            "/api/clarify",
+            json={"original_text": text, "clarifications": [item]},
+        ).json()
+        self.assertEqual(replay["updated_brief"]["budget"], "Rs 25,000")
+
+
 if __name__ == "__main__":
     unittest.main()

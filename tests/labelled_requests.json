@@ -75,5 +75,33 @@
     "type": "invalid",
     "text": "   ",
     "expected_status": 422
+  },
+  {
+    "id": "round3_mobile_app_with_exclusions",
+    "type": "mobile+negation+unclear",
+    "text": "Launch by next month maybe. Need an iOS and Android app for personal trainers with workout logs and chat. Do not build a website or handle billing yet. Keep the UI clean and modern.",
+    "expected_status": 200,
+    "must_confirm_in_checklist": ["workout logs", "chat"],
+    "must_not_be_in_checklist": ["website"],
+    "must_be_in_exclusions": ["website", "billing"],
+    "must_have_unclear": ["next month", "clean", "modern"],
+    "must_have_confirmed_categories": ["Target Users"]
+  },
+  {
+    "id": "round3_website_exclusion_does_not_mix_scope",
+    "type": "negation+mobile",
+    "text": "Build an iOS app for personal trainers with workout logs. Do not build a website.",
+    "expected_status": 200,
+    "must_not_be_in_checklist": ["website"],
+    "must_be_in_exclusions": ["website"],
+    "must_have_confirmed_categories": ["Target Users"]
+  },
+  {
+    "id": "round3_billing_out_of_scope",
+    "type": "negation",
+    "text": "Build a restaurant website. Billing is out of scope.",
+    "expected_status": 200,
+    "must_be_in_exclusions": ["billing"],
+    "must_not_be_in_checklist": ["billing"]
   }
 ]

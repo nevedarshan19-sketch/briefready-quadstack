@@ -126,7 +126,19 @@ def _rescore_radar(
         resolved_gaps = [
             f for f in gap_findings if f.id in resolved_finding_ids
         ]
-        confirmed = sum(1 for f in cat_findings if f.label.value == "Confirmed")
+        confirmed = sum(
+            1
+            for f in cat_findings
+            if f.label.value == "Confirmed"
+            and getattr(f, "polarity", None) is not None
+            and f.polarity.value != "excluded"
+        )
+        excluded = sum(
+            1
+            for f in cat_findings
+            if getattr(f, "polarity", None) is not None
+            and f.polarity.value == "excluded"
+        )
         unclear = sum(1 for f in remaining_gaps if f.label.value == "Unclear")
         missing = sum(1 for f in remaining_gaps if f.label.value == "Missing")
         covered = confirmed > 0 or len(resolved_gaps) > 0
@@ -143,7 +155,13 @@ def _rescore_radar(
             score = max(25, 100 - 25 * (unclear + missing))
         elif unclear > 0:
             status = CategoryStatus.PARTIAL
-            score = 40
+            score = 40 if missing == 0 else max(25, 100 - 25 * (unclear + missing))
+        elif excluded > 0 and unclear == 0 and missing == 0:
+            status = CategoryStatus.COMPLETE
+            score = 100
+        elif excluded > 0:
+            status = CategoryStatus.PARTIAL
+            score = max(25, 100 - 25 * (unclear + missing))
         else:
             status = CategoryStatus.MISSING
             score = 0
@@ -166,6 +184,7 @@ def _rescore_radar(
                 confirmed_count=confirmed,
                 unclear_count=unclear,
                 missing_count=missing,
+                excluded_count=excluded,
             )
         )
 
@@ -193,6 +212,23 @@ def apply_clarifications(
     signals = nlp_helper.analyze(original_text)
     findings, raw_questions, radar = run_analysis(original_text, signals)
     brief, checklist, sorted_questions = build_outputs(findings, raw_questions)
+
+    # Ignore exact duplicate submissions (double-clicks, replayed sessions)
+    # instead of silently applying the same answer twice.
+    deduped: List[Dict[str, Any]] = []
+    seen_keys: Set[Tuple[str, str, str, str]] = set()
+    for item in clarifications:
+        key = (
+            str(item.get("question_id") or ""),
+            normalize_category(item.get("question_category")) or "",
+            str(item.get("question_text") or "").strip().lower(),
+            str(item.get("client_answer") or "").strip().lower(),
+        )
+        if key in seen_keys:
+            continue
+        seen_keys.add(key)
+        deduped.append(item)
+    clarifications = deduped
 
     updated_brief = deepcopy(brief)
     applied: List[Dict[str, Any]] = []
