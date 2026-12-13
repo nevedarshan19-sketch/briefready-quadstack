@@ -1,7 +1,7 @@
 # Technical Testing Report — BriefReady Sigma
 
 **Team:** QuadStack  
-**Date:** 10 December 2026  
+**Date:** 13 December 2026  
 **Environment:** macOS (darwin), Python 3.11.17, local `.venv`, deterministic rules only (no AI key used for the measurements below)  
 **Reproduce:** `python -m unittest discover -s tests -v` and `python -m tests.measure_round3`
 
@@ -11,26 +11,26 @@
 
 | Metric | Result |
 | --- | ---: |
-| Automated tests | **20 / 20 passed** |
-| Labelled request cases | **10 / 10 passed** |
+| Automated tests | **29 / 29 passed** |
+| Labelled request cases | **13 / 13 passed** |
 | EvidenceLock violations (labelled + samples) | **0** |
 | Public samples reviewed | **6 / 6 succeeded** |
-| Findings checked for exact spans | **74** |
+| Findings checked for exact spans | **77** |
 | Canonical ScopeRadar categories | **8** |
 | Category weights | **sum to 100** |
 | Clarifications preserving `original_text` | **6 / 6 samples** |
-| Review latency (deterministic) | mean **2.04 ms**, median **1.83 ms**, max **5.04 ms** |
+| Review latency (deterministic) | mean **2.09 ms**, median **1.81 ms**, max **5.04 ms** |
 
 ## 2. Test inventory
 
-`tests/test_complete.py` contains 20 tests:
+`tests/test_complete.py` contains 29 tests:
 
 1. Frontend static assets served
 2. Health and samples
 3. Oversized and short inputs
 4. Eight canonical weighted categories
 5. EvidenceLock invariant on every finding
-6. Labelled request suite (10 cases)
+6. Labelled request suite (13 cases)
 7. Conflict dual evidence + EvidenceLock
 8. Generalized contradiction across sentences
 9. Target users, technical, and data categories
@@ -40,11 +40,20 @@
 13. Clarify validation and legacy shape
 14. Boundary max length, special characters, determinism
 15. No unstated assumptions
-16. AI fallback on provider error
-17. AI fallback and EvidenceLock
-18. AI active with mocked Gemini and dedup
-19. AI legacy category normalization
-20. Round 1 example and question priority order
+16. Project-type context is deterministic and grounded
+17. Project type survives clarification
+18. AI fallback on provider error
+19. AI fallback and EvidenceLock
+20. AI invalid evidence only falls back
+21. AI active with mocked Gemini and dedup
+22. AI legacy category normalization
+23. Round 1 example and question priority order
+24. Round 3 mobile regression request
+25. Round 3 website/exclusion negation cases
+26. Round 3 answered details are not asked again
+27. Round 3 uncertain deadline and contradictions
+28. Round 3 missing audience and empty input
+29. Round 3 duplicate answers and refresh safety
 
 ### Labelled cases (`tests/labelled_requests.json`)
 
@@ -58,8 +67,11 @@
 8. Long-request generalized contradiction
 9. Hinglish negation + `₹` budget
 10. Invalid empty input
+11. Round 3 mobile app with website/billing exclusions
+12. Round 3 website exclusion does not mix scope
+13. Round 3 billing out of scope
 
-All 10 pass their assertions and the EvidenceLock invariant.
+All 13 pass their assertions and the EvidenceLock invariant.
 
 ## 3. ScopeRadar measurements
 
@@ -70,11 +82,11 @@ Measured sample scores (deterministic rules):
 | Sample | Score | Findings | Checklist | Questions |
 | --- | ---: | ---: | ---: | ---: |
 | `restaurant_website` | 36 | 13 | 2 | 9 |
-| `gym_app` | 41 | 13 | 1 | 10 |
-| `bakery_branding` | 50 | 12 | 3 | 7 |
+| `gym_app` | 39 | 15 | 1 | 12 |
+| `bakery_branding` | 49 | 12 | 3 | 7 |
 | `conflict_store` | 25 | 12 | 2 | 10 |
 | `tech_and_privacy` | 70 | 11 | 2 | 4 |
-| `long_contradiction` | 15 | 13 | 1 | 11 |
+| `long_contradiction` | 15 | 14 | 1 | 12 |
 
 The scores differ by design: more business categories are covered when the request states users, stack/integrations, privacy, budget, and timeline.
 
@@ -85,13 +97,13 @@ For each sample, the first priority question was answered with `"Confirmed by cl
 | Sample | Score before | Score after | Δ | Questions resolved | Original text unchanged |
 | --- | ---: | ---: | ---: | ---: | --- |
 | `restaurant_website` | 36 | 42 | +6 | 1 | yes |
-| `gym_app` | 41 | 43 | +2 | 1 | yes |
-| `bakery_branding` | 50 | 52 | +2 | 1 | yes |
+| `gym_app` | 39 | 39 | 0 | 1 | yes |
+| `bakery_branding` | 49 | 52 | +3 | 1 | yes |
 | `conflict_store` | 25 | 30 | +5 | 1 | yes |
 | `tech_and_privacy` | 70 | 81 | +11 | 1 | yes |
 | `long_contradiction` | 15 | 30 | +15 | 1 | yes |
 
-Across all 6 samples: `original_text_unchanged = true`, a change log was returned, and coverage increased for every sample.
+Across all 6 samples: `original_text_unchanged = true`, a change log was returned, and no sample's coverage decreased.
 
 ## 5. EvidenceLock verification
 
@@ -101,7 +113,7 @@ The measurement script checks, for every finding:
 - `Confirmed` / `Unclear` findings have evidence.
 - `Missing` findings have no evidence.
 
-Result: **0 violations** across 10 labelled cases and 6 samples (74 findings checked).
+Result: **0 violations** across 13 labelled cases and 6 samples (77 findings checked).
 
 ## 6. Conflict and contradiction verification
 

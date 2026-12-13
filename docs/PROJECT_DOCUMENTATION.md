@@ -172,21 +172,24 @@ Static assets are same-origin, so there is no CORS configuration. Health check: 
 
 Verification steps and expected results are in `docs/deployment_checklist.md`. Free instances sleep after inactivity; the first request may take 30–60 seconds.
 
-### 7.1 Live deployment verification (10 December 2026)
+### 7.1 Live deployment verification (13 December 2026)
 
-The checks below were executed against the live URL on commit `f905f5d`:
+The checks below were executed against the live URL on commit `f079340`:
 
 | Check | Observed result |
 | --- | --- |
 | `GET /` and `GET /api/health` | `200` / `200`, `status: ok`, `stores_requests: false` |
-| Static `app.js` and `styles.css` | `200` / `200` |
+| Static `app.js` and `styles.css` | `200` / `200`, exclusion-aware build |
 | ScopeRadar categories / weight sum | `8` / `100` |
-| Overall score consistency | `36 = round(Σ score × weight / 100)` |
-| Negated feature routing | `online payments` in exclusions, absent from checklist |
+| Overall score consistency | `39 = round(Σ score × weight / 100)` for the mobile regression |
+| Mobile regression project type | `application` / `Application` (website exclusion ignored) |
+| Mobile regression exclusions | `Do not build a website`, `billing yet`; `excluded_count = 2` |
+| Mobile regression requirements | iOS, Android, workout logs, chat; `for personal trainers` |
+| Negated feature routing | excluded features absent from checklist and not reported missing |
 | EvidenceLock on review findings | `0` violations |
 | Conflict detection | one Unclear finding with two exact spans |
 | Generalized contradiction | detected on `profile` with two exact spans from different sentences |
-| ClarifyLoop | `original_text_unchanged: true`, budget `Rs 20,000`, score `15 → 22`, version `1` |
+| ClarifyLoop | `original_text_unchanged: true`, duplicate answers applied once, score never decreases |
 | Validation codes | short `400`, empty `422`, blank clarify `400`, no clarify `400` |
 | Secret exposure | none in `static/app.js` or `/api/health` |
 | Optional AI | `ai_status: active`, 3 suggestions, all quotes exact, `needs_review: true` |

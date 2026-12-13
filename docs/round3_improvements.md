@@ -44,6 +44,24 @@ Round 2 `/api/clarify` only echoed an answer. Round 3 implements the full cycle 
 
 **Files:** `app/clarify_loop.py`, `app/main.py`, `static/app.js`, `static/index.html`
 
+### 1.4 Mobile scope intelligence and exclusion awareness
+
+The Round 3 critical fix addresses the mandatory mobile request:
+
+> “Launch by next month maybe. Need an iOS and Android app for personal trainers with workout logs and chat. Do not build a website or handle billing yet. Keep the UI clean and modern.”
+
+- Project type is `application`; the negated website never creates `mixed` scope.
+- iOS and Android are confirmed requirements with exact evidence.
+- Personal trainers are confirmed as target users.
+- Workout logs and chat are confirmed at a high level, with separate Unclear findings for missing detail.
+- Website and billing are first-class exclusions in `brief.exclusions`; they never enter the checklist, never count as missing, and are reported in `excluded_count`.
+- Mobile questions cover roles, workout fields, chat scope, permissions, notifications, history/progress, app architecture/integrations, privacy, and the uncertain deadline. Website page/hosting/menu questions are suppressed.
+- Clarification answers are never silently dropped; exact duplicate submissions are applied once, and coverage never decreases when an answer is applied.
+
+**Files:** `app/scope_language.py`, `app/analysis_engine.py`, `app/project_type.py`, `app/clarify_loop.py`, `app/schemas.py`, `static/app.js`, `tests/test_complete.py`, `tests/labelled_requests.json`
+
+**Verification:** `test_round3_mobile_regression_request`, `test_round3_website_and_exclusion_negation_cases`, `test_round3_answered_details_are_not_asked_again`, `test_round3_uncertain_deadline_and_contradictions`, `test_round3_missing_audience_and_empty_input`, `test_round3_duplicate_answers_and_refresh_safety`.
+
 ## 2. Round 2 shortcomings addressed
 
 | Round 2 weakness | Round 3 change | Verification |
@@ -55,7 +73,7 @@ Round 2 `/api/clarify` only echoed an answer. Round 3 implements the full cycle 
 | English-only regex, no `₹`, no Hinglish | Adds `₹` amounts and light Hinglish cues (`nahi`, `chahiye`, `jaldi`, `kal`) | `test_hinglish_currency_and_negation` |
 | AI suggestions excluded from exports | TXT, Markdown, and PDF exports now include AI suggestions and ClarifyLoop history | Manual export review; export code in `static/app.js` |
 | No change tracking / version comparison | `changes`, `summary`, and client-side append-only history | ClarifyLoop tests |
-| Thin test suite | 20 automated tests and 10 labelled cases, plus a reproducible metrics script | `tests/test_complete.py`, `tests/measure_round3.py` |
+| Thin test suite | 29 automated tests and 13 labelled cases, plus a reproducible metrics script | `tests/test_complete.py`, `tests/measure_round3.py` |
 | Deployment drift / no checklist | Added `docs/deployment_checklist.md` and documented Render behavior | Live verification steps |
 | Privacy wording ambiguity | README/API/architecture state zero storage and key isolation consistently | Docs review |
 
