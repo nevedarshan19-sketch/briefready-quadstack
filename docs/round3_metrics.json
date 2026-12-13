@@ -8,9 +8,9 @@
   "sample_findings_total": 77,
   "sample_evidence_lock_violations": 0,
   "review_latency_ms": {
-    "mean": 2.09,
-    "median": 1.81,
-    "max": 5.04,
+    "mean": 2.39,
+    "median": 2.15,
+    "max": 5.85,
     "samples": 13
   },
   "clarify_score_deltas": [
@@ -19,7 +19,7 @@
     3,
     5,
     11,
-    15
+    5
   ],
   "samples": [
     {
@@ -28,7 +28,7 @@
       "findings": 13,
       "checklist": 2,
       "questions": 9,
-      "clarify_ms": 1.56,
+      "clarify_ms": 1.72,
       "score_after_clarify": 42,
       "score_delta": 6,
       "questions_resolved": 1,
@@ -40,7 +40,7 @@
       "findings": 15,
       "checklist": 1,
       "questions": 12,
-      "clarify_ms": 1.44,
+      "clarify_ms": 1.73,
       "score_after_clarify": 39,
       "score_delta": 0,
       "questions_resolved": 1,
@@ -52,7 +52,7 @@
       "findings": 12,
       "checklist": 3,
       "questions": 7,
-      "clarify_ms": 1.46,
+      "clarify_ms": 1.61,
       "score_after_clarify": 52,
       "score_delta": 3,
       "questions_resolved": 1,
@@ -64,7 +64,7 @@
       "findings": 12,
       "checklist": 2,
       "questions": 10,
-      "clarify_ms": 1.39,
+      "clarify_ms": 1.62,
       "score_after_clarify": 30,
       "score_delta": 5,
       "questions_resolved": 1,
@@ -76,7 +76,7 @@
       "findings": 11,
       "checklist": 2,
       "questions": 4,
-      "clarify_ms": 1.41,
+      "clarify_ms": 1.53,
       "score_after_clarify": 81,
       "score_delta": 11,
       "questions_resolved": 1,
@@ -84,13 +84,13 @@
     },
     {
       "id": "long_contradiction",
-      "score": 15,
+      "score": 30,
       "findings": 14,
-      "checklist": 1,
-      "questions": 12,
-      "clarify_ms": 1.64,
-      "score_after_clarify": 30,
-      "score_delta": 15,
+      "checklist": 2,
+      "questions": 11,
+      "clarify_ms": 1.83,
+      "score_after_clarify": 35,
+      "score_delta": 5,
       "questions_resolved": 1,
       "original_text_unchanged": true
     }

@@ -962,6 +962,180 @@ class TestBriefReadyComplete(unittest.TestCase):
         ).json()
         self.assertEqual(replay["updated_brief"]["budget"], "Rs 25,000")
 
+    # ------------------------------------------------------------------
+    # Section 5B & Section 7: Full Round 3 Scenarios & Regressions
+    # ------------------------------------------------------------------
+    def test_section5b_explicit_exclusion_variants(self) -> None:
+        cases = [
+            ("No website required.", "website"),
+            ("Billing is not included.", "billing"),
+            ("Do not implement payments.", "payments"),
+            ("We only need Android, not iOS.", "ios"),
+            ("No admin dashboard for now.", "admin"),
+        ]
+        for case_text, expected_word in cases:
+            with self.subTest(text=case_text):
+                data = self._review(case_text)
+                exclusions = [
+                    f for f in data["findings"] if f.get("polarity") == "excluded"
+                ]
+                self.assertTrue(exclusions, f"Expected exclusion for {case_text!r}")
+                excl_text = " ".join(data["brief"]["exclusions"]).lower()
+                self.assertIn(expected_word, excl_text)
+                checklist_str = " ".join(c["task"].lower() for c in data["checklist"])
+                self.assertNotIn(expected_word, checklist_str)
+
+        # Specifically verify Android is confirmed and iOS is excluded in "We only need Android, not iOS."
+        android_only = self._review("We only need Android, not iOS.")
+        titles = {f["title"]: f for f in android_only["findings"]}
+        self.assertEqual(titles["Android platform"]["label"], "Confirmed")
+        self.assertEqual(titles["Android platform"]["polarity"], "required")
+        self.assertEqual(titles["iOS excluded"]["label"], "Confirmed")
+        self.assertEqual(titles["iOS excluded"]["polarity"], "excluded")
+
+    def test_section7_all_eight_project_scenarios(self) -> None:
+        # Scenario 1: Personal trainer iOS/Android app with workout logs & chat, no website/billing
+        s1_text = (
+            "Need an iOS and Android app for personal trainers with workout logs and chat. "
+            "No website or billing required."
+        )
+        s1 = self._review(s1_text)
+        self.assertEqual(s1["scope_radar"]["project_type"], "application")
+        self.assertIn("workout logs", " ".join(c["task"].lower() for c in s1["checklist"]))
+        self.assertIn("website", " ".join(s1["brief"]["exclusions"]).lower())
+        self.assertIn("billing", " ".join(s1["brief"]["exclusions"]).lower())
+
+        # Scenario 2: E-commerce website with payment integration
+        s2 = self._review("E-commerce website with payment integration and shopping cart for retail customers.")
+        self.assertEqual(s2["scope_radar"]["project_type"], "website")
+        s2_tasks = " ".join(c["task"].lower() for c in s2["checklist"])
+        self.assertIn("payment", s2_tasks)
+        self.assertIn("shopping cart", s2_tasks)
+
+        # Scenario 3: Company website with no payment system
+        s3 = self._review("Company website with no payment system.")
+        self.assertEqual(s3["scope_radar"]["project_type"], "website")
+        self.assertIn("payment", " ".join(s3["brief"]["exclusions"]).lower())
+        self.assertNotIn("payment", " ".join(c["task"].lower() for c in s3["checklist"]))
+
+        # Scenario 4: Logo design with multiple deliverables
+        s4 = self._review("Logo design with multiple deliverables for my bakery.")
+        self.assertEqual(s4["scope_radar"]["project_type"], "logo_design")
+        self.assertIn("logo", " ".join(c["task"].lower() for c in s4["checklist"]))
+        self.assertTrue(
+            any("multiple deliverables" in (f["evidence"]["quote"].lower() if f["evidence"] else "")
+                for f in s4["findings"] if f["label"] == "Unclear")
+        )
+
+        # Scenario 5: Mobile app with contradictory platform requirements
+        s5_text = "Build a mobile app for students. Must support iOS and Android. Do not build for iOS."
+        s5 = self._review(s5_text)
+        ios_conflicts = [
+            f for f in s5["findings"]
+            if f["label"] == "Unclear" and "ios" in f["title"].lower()
+        ]
+        self.assertTrue(ios_conflicts)
+        self.assertGreaterEqual(len(ios_conflicts[0]["additional_evidence"]), 1)
+        for sp in [ios_conflicts[0]["evidence"], *ios_conflicts[0]["additional_evidence"]]:
+            self.assertEqual(s5_text[sp["start"] : sp["end"]], sp["quote"])
+
+        # Scenario 6: Project with unspecified deadline and budget
+        s6 = self._review("Build a portfolio website with online booking.")
+        missing_titles = " ".join(
+            f["title"].lower() for f in s6["findings"] if f["label"] == "Missing"
+        )
+        self.assertIn("budget", missing_titles)
+        self.assertIn("delivery date", missing_titles)
+        self.assertEqual(s6["brief"]["budget"], "To be confirmed")
+        self.assertEqual(s6["brief"]["timeline"], "To be confirmed")
+
+        # Scenario 7: Project with explicit exclusions (and negated deliverable first)
+        s7 = self._review("Do not build a website. Need an Android app. No admin dashboard for now.")
+        self.assertEqual(s7["scope_radar"]["project_type"], "application")
+        s7_excl = " ".join(s7["brief"]["exclusions"]).lower()
+        self.assertIn("website", s7_excl)
+        self.assertIn("admin dashboard", s7_excl)
+        self.assertNotIn("website", " ".join(c["task"].lower() for c in s7["checklist"]))
+
+        # Scenario 8: Long, ambiguous, multi-domain client brief + ClarifyLoop resolution
+        s8_text = (
+            "We want to build a modern, scalable, user-friendly platform for small business owners "
+            "that works like Uber and connects a mobile app with a clean landing page. "
+            "Maybe add push notifications and login later if possible. "
+            "Budget is flexible and we want it ASAP. Do not use dark mode. "
+            "Include online booking. Exclude online booking for guests."
+        )
+        s8 = self._review(s8_text)
+        self.assertEqual(s8["scope_radar"]["project_type"], "mixed")
+        self.assertTrue(any(f["label"] == "Unclear" for f in s8["findings"]))
+        self.assertTrue(any(f.get("polarity") == "excluded" for f in s8["findings"]))
+        for f in s8["findings"]:
+            if f["evidence"]:
+                self.assertEqual(
+                    s8_text[f["evidence"]["start"] : f["evidence"]["end"]],
+                    f["evidence"]["quote"],
+                )
+
+    def test_clarify_loop_resolves_notifications_and_negated_tech(self) -> None:
+        # Plural keyword stemming in ClarifyLoop ("notifications" -> "Notification requirements")
+        mobile_text = "Need an iOS app for personal trainers with workout logs."
+        rev = self._review(mobile_text)
+        notif_q = next(
+            q for q in rev["questions"] if "notifications" in q["question"].lower()
+        )
+        clar = self.client.post(
+            "/api/clarify",
+            json={
+                "original_text": mobile_text,
+                "clarifications": [
+                    {
+                        "question_id": notif_q["id"],
+                        "question_category": notif_q["category"],
+                        "question_text": notif_q["question"],
+                        "client_answer": "Send push notifications for workout reminders.",
+                    }
+                ],
+            },
+        )
+        self.assertEqual(clar.status_code, 200)
+        body = clar.json()
+        self.assertTrue(body["clarifications"][0]["linked_finding_ids"])
+        self.assertGreater(
+            body["summary"]["score_after"], body["summary"]["score_before"]
+        )
+
+        # Negated tech & security phrases must not be confirmed
+        neg_tech = self._review("Build a website. Do not use Stripe. No GDPR compliance needed.")
+        confirmed_cats = {
+            f["category"] for f in neg_tech["findings"] if f["label"] == "Confirmed"
+        }
+        self.assertNotIn("Technical & Integrations", confirmed_cats)
+        self.assertNotIn("Data, Security & Privacy", confirmed_cats)
+
+    def test_excluded_feature_without_pre_exclusion_does_not_crash(self) -> None:
+        # Regression test for span.end() TypeError in feature_specs excluded branch
+        res = self.client.post(
+            "/api/review",
+            json={"text": "Build an app for trainers. Progress tracking is not required."},
+        )
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertTrue(
+            any(
+                f.get("polarity") == "excluded" and "progress" in f["title"].lower()
+                for f in body["findings"]
+            )
+        )
+
+    def test_frontend_cold_start_and_radar_why_contracts(self) -> None:
+        html = self.client.get("/").text
+        js = self.client.get("/static/app.js").text
+        self.assertIn('id="retryHealthBtn"', html)
+        self.assertIn('id="loadingSub"', html)
+        self.assertIn("fetchWithTimeout", js)
+        self.assertIn("CATEGORY_WHY_IT_MATTERS", js)
+        self.assertIn("Waking Render server", js)
+
 
 if __name__ == "__main__":
     unittest.main()

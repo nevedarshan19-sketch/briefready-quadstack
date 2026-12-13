@@ -73,7 +73,7 @@ The Round 3 critical fix addresses the mandatory mobile request:
 | English-only regex, no `₹`, no Hinglish | Adds `₹` amounts and light Hinglish cues (`nahi`, `chahiye`, `jaldi`, `kal`) | `test_hinglish_currency_and_negation` |
 | AI suggestions excluded from exports | TXT, Markdown, and PDF exports now include AI suggestions and ClarifyLoop history | Manual export review; export code in `static/app.js` |
 | No change tracking / version comparison | `changes`, `summary`, and client-side append-only history | ClarifyLoop tests |
-| Thin test suite | 29 automated tests and 13 labelled cases, plus a reproducible metrics script | `tests/test_complete.py`, `tests/measure_round3.py` |
+| Thin test suite | 34 automated tests and 13 labelled cases, plus a reproducible metrics script | `tests/test_complete.py`, `tests/measure_round3.py` |
 | Deployment drift / no checklist | Added `docs/deployment_checklist.md` and documented Render behavior | Live verification steps |
 | Privacy wording ambiguity | README/API/architecture state zero storage and key isolation consistently | Docs review |
 

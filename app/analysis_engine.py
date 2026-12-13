@@ -204,15 +204,35 @@ def analyze_request(
         r"\b(?:build|make|create|need|design|develop|want)\s+(?:a|an)?\s*[^.!?\n]{2,70}?\b(?:restaurant\s+website|online\s+store|e-commerce\s+(?:site|website|store)|website|web\s+app|mobile\s+app|app|application|logo|instagram\s+posts?|social\s+media\s+posts?|landing\s+page|portfolio|platform|dashboard)\b",
         re.IGNORECASE,
     )
-    proj_match = proj_re.search(original_text)
+    proj_match = None
+    for m in proj_re.finditer(original_text):
+        if not is_negated_mention(original_text, m.start(), m.end()):
+            proj_match = m
+            break
     if proj_match is None:
         # Light Hinglish support: "website chahiye", "app banao", "logo banana hai".
-        proj_match = re.search(
+        hinglish_proj_re = re.compile(
             r"\b(?:website|web\s+site|app|application|logo|platform|dashboard)\b"
-            r"[^.!?\n]{0,30}?\b(?:chahiye|chahiye|banao|banana|banwana)\b",
-            original_text,
+            r"[^.!?\n]{0,30}?\b(?:chahiye|banao|banana|banwana)\b",
             re.IGNORECASE,
         )
+        for m in hinglish_proj_re.finditer(original_text):
+            if not is_negated_mention(original_text, m.start(), m.end()):
+                proj_match = m
+                break
+    if proj_match is None:
+        # Standalone positive deliverable phrases without a leading verb (e.g., "Company website...", "Logo design...").
+        noun_proj_re = re.compile(
+            r"\b(?:e-?commerce\s+(?:site|website|store)|company\s+website|restaurant\s+website|"
+            r"business\s+website|portfolio\s+website|mobile\s+app|web\s+app|logo\s+design|"
+            r"brand\s+identity|landing\s+page|online\s+store|website|web\s+site|"
+            r"dashboard|portal|platform)\b",
+            re.IGNORECASE,
+        )
+        for m in noun_proj_re.finditer(original_text):
+            if not is_negated_mention(original_text, m.start(), m.end()):
+                proj_match = m
+                break
     if proj_match:
         span = _evidence_lock_span(original_text, proj_match.start(), proj_match.end())
         used_spans.append((span.start, span.end))
@@ -315,15 +335,103 @@ def analyze_request(
                 )
             )
 
-    # Explicit platforms are confirmed requirements, never questions.
+    # Explicit platforms: confirmed requirements, exclusions, or conflicts.
     for platform_label, platform_pat in (
         ("iOS", r"\bios\b"),
         ("Android", r"\bandroid\b"),
     ):
-        for match in re.finditer(platform_pat, original_text, re.IGNORECASE):
-            if is_negated_mention(original_text, match.start(), match.end()):
-                continue
-            span = _evidence_lock_span(original_text, match.start(), match.end())
+        p_matches = list(re.finditer(platform_pat, original_text, re.IGNORECASE))
+        if not p_matches:
+            continue
+        p_states: List[Tuple[re.Match, str, Optional[Tuple[int, int, str]]]] = []
+        for pm in p_matches:
+            cue = exclusion_cue(original_text, pm.start(), pm.end())
+            clause = _clause_window(original_text, pm.start(), pm.end())
+            if cue is not None:
+                p_states.append((pm, "excluded", cue))
+            elif UNCERTAINTY_RE.search(clause):
+                p_states.append((pm, "unclear", None))
+            else:
+                p_states.append((pm, "required", None))
+
+        unique_p_states = {st for _, st, _ in p_states}
+        first_pm, first_pst, first_pcue = p_states[0]
+        if len(unique_p_states) > 1:
+            spans_by_state: Dict[str, EvidenceSpan] = {}
+            for pm, st, _ in p_states:
+                if st not in spans_by_state:
+                    spans_by_state[st] = _expand_conflict_span(original_text, pm)
+            ordered_spans = list(spans_by_state.values())
+            for sp in ordered_spans:
+                used_spans.append((sp.start, sp.end))
+            quoted_list = " vs. ".join(f'"{sp.quote}"' for sp in ordered_spans)
+            findings.append(
+                Finding(
+                    id=next_fid(),
+                    category="Functional Requirements",
+                    label=FindingLabel.UNCLEAR,
+                    polarity=FindingPolarity.UNKNOWN,
+                    title=f"Conflicting statements for {platform_label} platform",
+                    detail=f"Conflicting instructions detected: {quoted_list}",
+                    evidence=ordered_spans[0],
+                    additional_evidence=ordered_spans[1:],
+                    needs_review=True,
+                    reason="Both inclusion and exclusion/uncertainty detected for platform.",
+                )
+            )
+            questions.append(
+                ClientQuestion(
+                    id=next_qid(),
+                    priority=QuestionPriority.HIGH,
+                    category="Functional Requirements",
+                    question=f"Should {platform_label} platform be included or excluded?",
+                    why_it_matters=f"The request contains conflicting platform statements ({quoted_list}).",
+                    blocks=["scope", "cost", "timing"],
+                )
+            )
+        elif first_pst == "excluded":
+            span = _exclusion_span(original_text, first_pm.start(), first_pm.end(), first_pcue)
+            used_spans.append((span.start, span.end))
+            findings.append(
+                Finding(
+                    id=next_fid(),
+                    category="Timeline, Budget & Constraints",
+                    label=FindingLabel.CONFIRMED,
+                    polarity=FindingPolarity.EXCLUDED,
+                    title=f"{platform_label} excluded",
+                    detail=span.quote,
+                    evidence=span,
+                    source=FindingSource.RULES,
+                )
+            )
+        elif first_pst == "unclear":
+            span = _evidence_lock_span(original_text, first_pm.start(), first_pm.end())
+            used_spans.append((span.start, span.end))
+            findings.append(
+                Finding(
+                    id=next_fid(),
+                    category="Functional Requirements",
+                    label=FindingLabel.UNCLEAR,
+                    polarity=FindingPolarity.UNKNOWN,
+                    title=f"Unclear platform scope: '{span.quote}'",
+                    detail=f"'{span.quote}' is conditional or uncertain",
+                    evidence=span,
+                    needs_review=True,
+                )
+            )
+            questions.append(
+                ClientQuestion(
+                    id=next_qid(),
+                    priority=QuestionPriority.HIGH,
+                    category="Functional Requirements",
+                    question=f"Please confirm whether {platform_label} platform is required.",
+                    why_it_matters="Platform choice directly determines tech stack, timeline, and cost.",
+                    blocks=["scope", "cost", "timing"],
+                )
+            )
+        else:
+            span = _evidence_lock_span(original_text, first_pm.start(), first_pm.end())
+            used_spans.append((span.start, span.end))
             findings.append(
                 Finding(
                     id=next_fid(),
@@ -336,8 +444,6 @@ def analyze_request(
                     source=FindingSource.RULES,
                 )
             )
-            used_spans.append((span.start, span.end))
-            break
 
     # ------------------------------------------------------------------
     # 2a. Features, platforms & exclusions (EvidenceLock: negation, uncertainty, conflicts)
@@ -431,7 +537,7 @@ def analyze_request(
             span = _exclusion_span(
                 original_text, first_m.start(), first_m.end(), first_cue
             )
-            used_spans.append((span.start, span.end()))
+            used_spans.append((span.start, span.end))
             findings.append(
                 Finding(
                     id=next_fid(),
@@ -508,6 +614,37 @@ def analyze_request(
                         ),
                     )
                 )
+
+    # Flag vague plural deliverables (e.g., "multiple deliverables")
+    vague_deliv = first_positive_match(
+        original_text,
+        r"\b(?:multiple|various|several)\s+(?:deliverables?|features?|formats?|assets?)\b",
+    )
+    if vague_deliv:
+        span = _evidence_lock_span(original_text, vague_deliv.start(), vague_deliv.end())
+        findings.append(
+            Finding(
+                id=next_fid(),
+                category="Functional Requirements",
+                label=FindingLabel.UNCLEAR,
+                polarity=FindingPolarity.UNKNOWN,
+                title=f"Unclear deliverables scope: '{span.quote}'",
+                detail=f"'{span.quote}' does not list the specific items required.",
+                evidence=span,
+                needs_review=True,
+                reason="Exact deliverables must be enumerated before estimating.",
+            )
+        )
+        questions.append(
+            ClientQuestion(
+                id=next_qid(),
+                priority=QuestionPriority.HIGH,
+                category="Functional Requirements",
+                question="Which specific deliverables or file formats should be included?",
+                why_it_matters=f"'{span.quote}' leaves the exact list of deliverables open to interpretation.",
+                blocks=["scope", "cost"],
+            )
+        )
 
     # Flag missing platform if request is for an app and no platform was mentioned
     app_mention = first_positive_match(original_text, r"\b(?:app|application)\b")
@@ -1254,7 +1391,7 @@ def analyze_request(
     )
     tech_match = None
     for pat in tech_patterns:
-        tech_match = re.search(pat, original_text, re.IGNORECASE)
+        tech_match = first_positive_match(original_text, pat)
         if tech_match:
             break
     if tech_match:
@@ -1326,7 +1463,11 @@ def analyze_request(
         r"cookies?|terms\s+of\s+service|two[- ]factor|2fa|confidential)\b",
         re.IGNORECASE,
     )
-    data_matches = list(data_re.finditer(original_text))
+    data_matches = [
+        dm
+        for dm in data_re.finditer(original_text)
+        if not is_negated_mention(original_text, dm.start(), dm.end())
+    ]
     if data_matches:
         seen_data: set = set()
         for dm in data_matches:

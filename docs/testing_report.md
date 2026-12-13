@@ -2,7 +2,7 @@
 
 **Team:** QuadStack  
 **Date:** 13 December 2026  
-**Environment:** macOS (darwin), Python 3.11.17, local `.venv`, deterministic rules only (no AI key used for the measurements below)  
+**Environment:** macOS (darwin), Python 3.14.8, local `.venv`, deterministic rules only (no AI key used for the measurements below)  
 **Reproduce:** `python -m unittest discover -s tests -v` and `python -m tests.measure_round3`
 
 > All numbers in this report were produced by the running application and the scripts in `tests/`. They are not hardcoded.
@@ -11,7 +11,7 @@
 
 | Metric | Result |
 | --- | ---: |
-| Automated tests | **29 / 29 passed** |
+| Automated tests | **34 / 34 passed** |
 | Labelled request cases | **13 / 13 passed** |
 | EvidenceLock violations (labelled + samples) | **0** |
 | Public samples reviewed | **6 / 6 succeeded** |
@@ -19,11 +19,11 @@
 | Canonical ScopeRadar categories | **8** |
 | Category weights | **sum to 100** |
 | Clarifications preserving `original_text` | **6 / 6 samples** |
-| Review latency (deterministic) | mean **2.09 ms**, median **1.81 ms**, max **5.04 ms** |
+| Review latency (deterministic) | mean **2.39 ms**, median **2.15 ms**, max **5.85 ms** |
 
 ## 2. Test inventory
 
-`tests/test_complete.py` contains 29 tests:
+`tests/test_complete.py` contains 34 tests:
 
 1. Frontend static assets served
 2. Health and samples
@@ -54,6 +54,11 @@
 27. Round 3 uncertain deadline and contradictions
 28. Round 3 missing audience and empty input
 29. Round 3 duplicate answers and refresh safety
+30. Section 5B explicit exclusion variants (`No website required`, `Billing is not included`, `Do not implement payments`, `We only need Android, not iOS`, `No admin dashboard for now`)
+31. Section 7 all eight project scenarios (mobile + exclusions, e-commerce + payments, company website + no payments, logo design + multiple deliverables, contradictory platforms, unspecified deadline/budget, explicit exclusions, long ambiguous multi-domain brief)
+32. ClarifyLoop plural keyword stemming (`notifications` -> `Notification requirements`) and negated tech/security guard
+33. Excluded feature without pre-exclusion regression (`span.end` TypeError fix)
+34. Frontend cold-start resilience and ScopeRadar category-why contract
 
 ### Labelled cases (`tests/labelled_requests.json`)
 
