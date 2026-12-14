@@ -144,15 +144,15 @@ Environment: macOS, Python 3.11.17, local virtual environment, deterministic rul
 
 | Metric | Result |
 | --- | ---: |
-| Automated tests | 20 / 20 passed |
-| Labelled request cases | 10 / 10 passed |
+| Automated tests | 42 / 42 passed |
+| Labelled request cases | 13 / 13 passed |
 | EvidenceLock violations | 0 |
 | Public samples reviewed | 6 / 6 |
-| Findings checked | 74 |
+| Findings checked | 77 |
 | Review latency | mean 2.96 ms, median 2.52 ms, max 5.42 ms |
 | Clarifications preserving original text | 6 / 6 |
 
-Sample scores range from 15 to 70 depending on coverage. ClarifyLoop deltas for the first answered question ranged from 0 to +11 across the six samples; no sample's coverage decreased.
+Sample scores range from 25 to 70 depending on coverage. ClarifyLoop deltas for the first answered question ranged from 0 to +11 across the six samples; no sample's coverage decreased.
 
 These numbers are produced by `tests/measure_round3.py` and stored in `docs/round3_metrics.json`. No AI accuracy percentage is claimed because it was not measured with a labelled live-AI corpus.
 

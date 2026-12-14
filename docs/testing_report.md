@@ -165,7 +165,7 @@ To avoid unsupported claims, this report does **not** publish:
 
 | Metric | Round 2 | Round 3 |
 | --- | ---: | ---: |
-| Automated tests | 11 | **37** |
+| Automated tests | 11 | **42** |
 | Labelled cases | 6 | **13** |
 | ScopeRadar categories | 8 product | **8 business, weighted** |
 | ClarifyLoop | echo only | **full re-evaluation + change log + history** |
