@@ -149,7 +149,7 @@ Environment: macOS, Python 3.11.17, local virtual environment, deterministic rul
 | EvidenceLock violations | 0 |
 | Public samples reviewed | 6 / 6 |
 | Findings checked | 74 |
-| Review latency | mean 3.41 ms, median 2.45 ms, max 14.7 ms |
+| Review latency | mean 2.96 ms, median 2.52 ms, max 5.42 ms |
 | Clarifications preserving original text | 6 / 6 |
 
 Sample scores range from 15 to 70 depending on coverage. ClarifyLoop deltas for the first answered question ranged from 0 to +11 across the six samples; no sample's coverage decreased.

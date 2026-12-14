@@ -19,7 +19,7 @@
 | Canonical ScopeRadar categories | **8** |
 | Category weights | **sum to 100** |
 | Clarifications preserving `original_text` | **6 / 6 samples** |
-| Review latency (deterministic) | mean **3.41 ms**, median **2.45 ms**, max **14.7 ms** |
+| Review latency (deterministic) | mean **2.96 ms**, median **2.52 ms**, max **5.42 ms** |
 
 ## 2. Test inventory
 
