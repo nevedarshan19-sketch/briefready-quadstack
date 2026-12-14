@@ -90,7 +90,7 @@ A verified Round 3 defect let a category display `100% COMPLETE` with `0 confirm
 | English-only regex, no `₹`, no Hinglish | Adds `₹` amounts and light Hinglish cues (`nahi`, `chahiye`, `jaldi`, `kal`) | `test_hinglish_currency_and_negation` |
 | AI suggestions excluded from exports | TXT, Markdown, and PDF exports now include AI suggestions and ClarifyLoop history | Manual export review; export code in `static/app.js` |
 | No change tracking / version comparison | `changes`, `summary`, and client-side append-only history | ClarifyLoop tests |
-| Thin test suite | 37 automated tests and 13 labelled cases, plus a reproducible metrics script | `tests/test_complete.py`, `tests/test_round3_stabilization.py`, `tests/measure_round3.py` |
+| Thin test suite | 42 automated tests and 13 labelled cases, plus a reproducible metrics script | `tests/test_complete.py`, `tests/test_round3_stabilization.py`, `tests/measure_round3.py` |
 | Deployment drift / no checklist | Added `docs/deployment_checklist.md` and documented Render behavior | Live verification steps |
 | Privacy wording ambiguity | README/API/architecture state zero storage and key isolation consistently | Docs review |
 

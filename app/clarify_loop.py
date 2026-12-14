@@ -63,11 +63,14 @@ def _field_for(category: str, question_text: str) -> str:
 
 
 def _keywords(text: str) -> Set[str]:
-    return {
-        word
-        for word in re.findall(r"[a-z]{4,}", (text or "").lower())
-        if word not in _STOPWORDS
-    }
+    stemmed: Set[str] = set()
+    for word in re.findall(r"[a-z]{4,}", (text or "").lower()):
+        if word in _STOPWORDS:
+            continue
+        stemmed.add(word)
+        if len(word) > 4 and word.endswith("s"):
+            stemmed.add(word[:-1])
+    return stemmed
 
 
 def _finding_matches_field(f, category: str, field: str, question_text: str) -> bool:

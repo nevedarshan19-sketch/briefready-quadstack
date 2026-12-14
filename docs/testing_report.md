@@ -11,7 +11,7 @@
 
 | Metric | Result |
 | --- | ---: |
-| Automated tests | **37 / 37 passed** |
+| Automated tests | **42 / 42 passed** |
 | Labelled request cases | **13 / 13 passed** |
 | EvidenceLock violations (labelled + samples) | **0** |
 | Public samples reviewed | **6 / 6 succeeded** |
@@ -19,11 +19,11 @@
 | Canonical ScopeRadar categories | **8** |
 | Category weights | **sum to 100** |
 | Clarifications preserving `original_text` | **6 / 6 samples** |
-| Review latency (deterministic) | mean **2.23 ms**, median **1.99 ms**, max **5.36 ms** |
+| Review latency (deterministic) | mean **3.41 ms**, median **2.45 ms**, max **14.7 ms** |
 
 ## 2. Test inventory
 
-`tests/test_complete.py` contains 29 tests:
+`tests/test_complete.py` contains 34 tests:
 
 1. Frontend static assets served
 2. Health and samples
@@ -54,17 +54,22 @@
 27. Round 3 uncertain deadline and contradictions
 28. Round 3 missing audience and empty input
 29. Round 3 duplicate answers and refresh safety
+30. Section 5B explicit exclusion variants (`No website required`, `Billing is not included`, `Do not implement payments`, `We only need Android, not iOS`, `No admin dashboard for now`)
+31. Section 7 all eight project scenarios (mobile + exclusions, e-commerce + payments, company website + no payments, logo design + multiple deliverables, contradictory platforms, unspecified deadline/budget, explicit exclusions, long ambiguous multi-domain brief)
+32. ClarifyLoop plural keyword stemming (`notifications` -> `Notification requirements`) and negated tech/security guard
+33. Excluded feature without pre-exclusion regression (`span.end` TypeError fix)
+34. Frontend cold-start resilience and ScopeRadar category-why contract
 
 `tests/test_round3_stabilization.py` adds 8 focused tests:
 
-30. Required eight project scenarios
-31. Empty categories never receive full coverage
-32. Partial and complete categories are distinct
-33. Unclear categories are labelled unclear
-34. Duplicate and contradictory clarification answers
-35. Ten consecutive updates are cumulative and monotonic
-36. Missing security decisions have no evidence
-37. AI timeout falls back without inventing evidence
+35. Required eight project scenarios
+36. Empty categories never receive full coverage
+37. Partial and complete categories are distinct
+38. Unclear categories are labelled unclear
+39. Duplicate and contradictory clarification answers
+40. Ten consecutive updates are cumulative and monotonic
+41. Missing security decisions have no evidence
+42. AI timeout falls back without inventing evidence
 
 ### Labelled cases (`tests/labelled_requests.json`)
 

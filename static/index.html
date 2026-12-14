@@ -49,9 +49,10 @@
       </nav>
 
       <div class="header-actions">
-        <span class="service-status" id="serviceStatus" role="status" title="Live service status">
+        <span class="service-status" id="serviceStatus" data-state="connecting" role="status" title="Live service status">
           <span class="status-dot" id="serviceStatusDot" aria-hidden="true"></span>
           <span id="serviceStatusText">Connecting…</span>
+          <button type="button" id="retryHealthBtn" class="status-retry hidden" aria-label="Retry server connection">Retry</button>
         </span>
         <button type="button" id="themeToggleBtn" class="theme-toggle" aria-label="Toggle color theme" aria-pressed="false" title="Switch light and dark theme">
           <svg class="theme-icon theme-icon-moon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></svg>
@@ -299,7 +300,7 @@
               <div class="loading-head">
                 <span class="loading-spinner" aria-hidden="true"></span>
                 <div>
-                  <p class="loading-title">Analysing request</p>
+                  <p class="loading-title" id="loadingTitle">Analysing request</p>
                   <p class="loading-sub" id="loadingSub">Matching evidence, scoring eight categories, and generating questions…</p>
                 </div>
               </div>

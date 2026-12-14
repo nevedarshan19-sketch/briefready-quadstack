@@ -12,6 +12,20 @@ const CATEGORY_DESCRIPTIONS = {
   "Timeline, Budget & Constraints": "Budget, deadline, and scope limits or exclusions.",
 };
 
+const CATEGORY_WHY_IT_MATTERS = {
+  "Objective & Business Goals": "Anchors what is actually being built so effort is not wasted.",
+  "Target Users": "Shapes UX flows, roles, and acceptance expectations.",
+  "Functional Requirements": "Determines engineering scope, complexity, and estimate accuracy.",
+  "UI/UX": "Prevents subjective design rework and misaligned visual direction.",
+  "Technical & Integrations": "Affects architecture, third-party dependencies, and hosting.",
+  "Data, Security & Privacy": "Protects user data and avoids late compliance surprises.",
+  "Deliverables & Acceptance": "Defines content ownership, revisions, and what counts as done.",
+  "Timeline, Budget & Constraints": "Sets hard delivery limits, budget bounds, and exclusions.",
+};
+
+const REQUEST_TIMEOUT_MS = 45000;
+const COLD_START_HINT_MS = 3500;
+
 let currentReview = null;
 let lastReviewedText = "";
 let samplesCache = [];
@@ -107,44 +121,14 @@ function showToast(message) {
   }, 2400);
 }
 
-/* Free Render instances can take 30-60 seconds to wake. Fail fast on dead
-   connections instead of leaving the UI waiting forever, and keep a retry path. */
+/* Free Render instances can take 30-60 seconds to wake. Review and clarify get
+   a longer timeout than health/samples; the slow callback shows cold-start
+   guidance without changing the page layout. */
 const REVIEW_TIMEOUT_MS = 120000;
 const CLARIFY_TIMEOUT_MS = 90000;
-const QUICK_TIMEOUT_MS = 20000;
-let wakeTimer = null;
-
-function fetchWithTimeout(url, options = {}, timeoutMs = QUICK_TIMEOUT_MS) {
-  if (typeof AbortController === "undefined") return fetch(url, options);
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  return fetch(url, { ...options, signal: controller.signal }).finally(() => {
-    clearTimeout(timer);
-  });
-}
 
 function isTimeoutError(error) {
   return Boolean(error && error.name === "AbortError");
-}
-
-function clearWakeWatch() {
-  if (wakeTimer) {
-    clearTimeout(wakeTimer);
-    wakeTimer = null;
-  }
-}
-
-function startWakeWatch() {
-  clearWakeWatch();
-  wakeTimer = setTimeout(() => {
-    if (!isSubmitting) return;
-    const sub = document.getElementById("loadingSub");
-    if (sub) {
-      sub.textContent =
-        "The free-hosted API may be waking up. This usually takes 30–60 seconds; your request is still in progress.";
-    }
-    setServiceStatus("pending", "Server waking…");
-  }, 7000);
 }
 
 async function copyTextToClipboard(text, successMsg) {
@@ -183,10 +167,22 @@ function escapeHtml(str) {
     .replace(/'/g, "&#39;");
 }
 
+async function fetchWithTimeout(url, options = {}, timeoutMs = REQUEST_TIMEOUT_MS, onSlow = null) {
+  const controller = new AbortController();
+  const slowTimer = onSlow ? setTimeout(onSlow, COLD_START_HINT_MS) : null;
+  const timeoutTimer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    if (slowTimer) clearTimeout(slowTimer);
+    clearTimeout(timeoutTimer);
+  }
+}
+
 async function loadSamplesIfNeeded() {
   if (samplesCache.length > 0) return samplesCache;
   try {
-    const res = await fetchWithTimeout("/api/samples", {}, QUICK_TIMEOUT_MS);
+    const res = await fetchWithTimeout("/api/samples", {}, REQUEST_TIMEOUT_MS);
     if (res.ok) {
       const data = await res.json();
       samplesCache = data.samples || [];
@@ -214,20 +210,26 @@ function renderSampleChips(samples) {
   });
 }
 
-function setServiceStatus(state, label) {
+function setServiceStatus(state, label, showRetry = false) {
   const wrap = document.getElementById("serviceStatus");
   const text = document.getElementById("serviceStatusText");
+  const retryBtn = document.getElementById("retryHealthBtn");
   if (wrap) wrap.setAttribute("data-state", state);
   if (text) text.textContent = label;
+  if (retryBtn) retryBtn.classList.toggle("hidden", !showRetry);
 }
 
-async function init() {
-  initTheme();
-  updateCharCounter();
+async function checkServerHealth() {
+  setServiceStatus("connecting", "Connecting…", false);
   try {
     const [healthRes, samplesRes] = await Promise.all([
-      fetchWithTimeout("/api/health", {}, QUICK_TIMEOUT_MS),
-      fetchWithTimeout("/api/samples", {}, QUICK_TIMEOUT_MS),
+      fetchWithTimeout(
+        "/api/health",
+        {},
+        REQUEST_TIMEOUT_MS,
+        () => setServiceStatus("connecting", "Waking Render server…", false)
+      ),
+      fetchWithTimeout("/api/samples", {}, REQUEST_TIMEOUT_MS),
     ]);
     if (healthRes.ok) {
       const h = await healthRes.json();
@@ -239,9 +241,13 @@ async function init() {
           ? `Server-side (${h.ai_provider}) · requires review`
           : "No key configured · falls back to rules";
       }
-      setServiceStatus("ok", h.status === "ok" ? "All systems operational" : "Service degraded");
+      if (h.status === "ok") {
+        setServiceStatus("ok", "All systems operational", false);
+      } else {
+        setServiceStatus("connecting", "Service degraded", true);
+      }
     } else {
-      setServiceStatus("offline", "API unavailable — retry");
+      setServiceStatus("offline", "API unavailable — retry", true);
     }
     if (samplesRes.ok) {
       const s = await samplesRes.json();
@@ -249,28 +255,38 @@ async function init() {
       renderSampleChips(samplesCache);
     }
   } catch (error) {
-    document.getElementById("nlpStatusText").textContent = "Engine: offline";
+    const timedOut = isTimeoutError(error);
+    document.getElementById("nlpStatusText").textContent = timedOut
+      ? "Engine: timed out waking server"
+      : "Engine: offline";
     setServiceStatus(
-      isTimeoutError(error) ? "pending" : "offline",
-      isTimeoutError(error) ? "Server waking — retry" : "API unavailable — retry"
+      timedOut ? "pending" : "offline",
+      timedOut ? "Server waking — retry" : "API unavailable — retry",
+      true
     );
   }
 }
 
+document.getElementById("retryHealthBtn")?.addEventListener("click", checkServerHealth);
+
 const serviceStatus = document.getElementById("serviceStatus");
 if (serviceStatus) {
-  serviceStatus.addEventListener("click", () => {
-    init();
-  });
+  serviceStatus.addEventListener("click", checkServerHealth);
   serviceStatus.addEventListener("keydown", (event) => {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
-      init();
+      checkServerHealth();
     }
   });
   serviceStatus.setAttribute("role", "button");
   serviceStatus.setAttribute("tabindex", "0");
   serviceStatus.setAttribute("title", "Click to retry the connection");
+}
+
+async function init() {
+  initTheme();
+  updateCharCounter();
+  await checkServerHealth();
 }
 
 function updateCharCounter() {
@@ -342,6 +358,11 @@ clearBtn.addEventListener("click", () => {
   clarificationHistory.length = 0;
   resolvedFindingIds.clear();
   submittedClarifications.clear();
+  activeFilter = "all";
+  document.querySelectorAll(".filter-btn").forEach((b) => {
+    b.classList.toggle("active", b.dataset.filter === "all");
+  });
+  renderClarifyHistory();
   document.querySelectorAll(".btn-chip").forEach((c) => c.classList.remove("active"));
   hideError();
   staleBanner.classList.add("hidden");
@@ -368,7 +389,9 @@ function setSubmittingState(loading) {
   reviewBtn.disabled = loading;
   reviewSpinner.classList.toggle("hidden", !loading);
   reviewBtnText.textContent = loading ? "Analysing…" : "Analyse Request";
+  const loadingTitle = document.getElementById("loadingTitle");
   const loadingSub = document.getElementById("loadingSub");
+  if (loadingTitle) loadingTitle.textContent = "Analysing request";
   if (loadingSub && loading) {
     loadingSub.textContent =
       "Matching evidence, scoring eight categories, and generating questions…";
@@ -378,7 +401,6 @@ function setSubmittingState(loading) {
     resultsContainer.classList.add("hidden");
     loadingState.classList.remove("hidden");
   } else {
-    clearWakeWatch();
     loadingState.classList.add("hidden");
   }
 }
@@ -408,7 +430,6 @@ async function runReview() {
   evidenceInspector.classList.add("hidden");
 
   setSubmittingState(true);
-  startWakeWatch();
 
   try {
     const res = await fetchWithTimeout(
@@ -421,7 +442,17 @@ async function runReview() {
           use_ai: useAiToggle.checked,
         }),
       },
-      REVIEW_TIMEOUT_MS
+      REVIEW_TIMEOUT_MS,
+      () => {
+        const loadingTitle = document.getElementById("loadingTitle");
+        const loadingSub = document.getElementById("loadingSub");
+        if (loadingTitle) loadingTitle.textContent = "Waking analysis server…";
+        if (loadingSub) {
+          loadingSub.textContent =
+            "Render free-tier cold start can take 30–60 seconds on the first request. Waiting for the server response…";
+        }
+        setServiceStatus("connecting", "Waking Render server…", false);
+      }
     );
 
     let data = null;
@@ -437,16 +468,18 @@ async function runReview() {
       } else {
         emptyState.classList.remove("hidden");
       }
+      const isServerErr = res.status >= 500;
       showError(
         data?.message || `Request failed (HTTP ${res.status}).`,
-        data?.detail || null
+        data?.detail || null,
+        isServerErr ? runReview : null
       );
       return;
     }
 
     currentReview = data;
     lastReviewedText = textVal;
-    setServiceStatus("ok", "All systems operational");
+    setServiceStatus("ok", "All systems operational", false);
     renderAll(data);
   } catch (error) {
     if (currentReview) {
@@ -455,14 +488,14 @@ async function runReview() {
       emptyState.classList.remove("hidden");
     }
     if (isTimeoutError(error)) {
-      setServiceStatus("pending", "Server waking — retry");
+      setServiceStatus("pending", "Server waking — retry", true);
       showError(
         "The API took too long to respond.",
         "Free hosting can take 30–60 seconds to wake. Please retry.",
         runReview
       );
     } else {
-      setServiceStatus("offline", "API unavailable — retry");
+      setServiceStatus("offline", "API unavailable — retry", true);
       showError(
         "Network error while contacting BriefReady API.",
         "Check your connection, then retry.",
@@ -474,21 +507,21 @@ async function runReview() {
   }
 }
 
-function showError(msg, detail, retryFn) {
+function showError(msg, detail, onRetry = null) {
   errorBanner.innerHTML = "";
-  const text = document.createElement("span");
-  text.textContent = detail ? `${msg} (${detail})` : msg;
-  errorBanner.appendChild(text);
-  if (typeof retryFn === "function") {
-    const retry = document.createElement("button");
-    retry.type = "button";
-    retry.className = "btn btn-secondary btn-sm banner-retry";
-    retry.textContent = "Retry";
-    retry.addEventListener("click", () => {
+  const textSpan = document.createElement("span");
+  textSpan.textContent = detail ? `${msg} (${detail})` : msg;
+  errorBanner.appendChild(textSpan);
+  if (typeof onRetry === "function") {
+    const retryBtn = document.createElement("button");
+    retryBtn.type = "button";
+    retryBtn.className = "banner-retry";
+    retryBtn.textContent = "Retry";
+    retryBtn.addEventListener("click", () => {
       hideError();
-      retryFn();
+      onRetry();
     });
-    errorBanner.appendChild(retry);
+    errorBanner.appendChild(retryBtn);
   }
   errorBanner.classList.remove("hidden");
 }
@@ -511,8 +544,12 @@ function updateIntelligence(review) {
   const confirmed = findings.filter(
     (f) => f.label === "Confirmed" && f.polarity !== "excluded"
   ).length;
-  const unclear = findings.filter((f) => f.label === "Unclear").length;
-  const missing = findings.filter((f) => f.label === "Missing").length;
+  const unclear = findings.filter(
+    (f) => f.label === "Unclear" && !resolvedFindingIds.has(f.id)
+  ).length;
+  const missing = findings.filter(
+    (f) => f.label === "Missing" && !resolvedFindingIds.has(f.id)
+  ).length;
   const contradictions = countContradictions(findings);
   const evidenceCount = findings.filter((f) => f.evidence).length;
   const score = review.scope_radar?.overall_score ?? 0;
@@ -753,11 +790,12 @@ function renderScopeRadar(radar) {
     const answered = cat.user_provided_count || 0;
     const excludedText = excluded > 0 ? `, ${excluded} excluded` : "";
     const answeredText = answered > 0 ? `, ${answered} user-provided` : "";
-    meta.textContent = `${desc} (${cat.confirmed_count} confirmed, ${cat.unclear_count} unclear, ${cat.missing_count} missing${answeredText}${excludedText})`;
+    const weightText = typeof cat.weight === "number" ? `Weight ${cat.weight}% · ` : "";
+    meta.textContent = `${weightText}${desc} (${cat.confirmed_count} confirmed, ${cat.unclear_count} unclear, ${cat.missing_count} missing${answeredText}${excludedText})`;
 
     const why = document.createElement("div");
     why.className = "cat-why";
-    why.textContent = `Why it matters: ${cat.why_it_matters || "This decision changes scope, risk, or cost."}`;
+    why.textContent = `Why it matters: ${cat.why_it_matters || CATEGORY_WHY_IT_MATTERS[cat.category] || "Supports accurate scoping."}`;
 
     const note = document.createElement("div");
     note.className = `cat-note cat-note-${cat.status}`;
@@ -874,6 +912,12 @@ function createFindingCard(f) {
     aiBadge.className = "badge badge-ai";
     aiBadge.textContent = "AI · Review";
     badges.appendChild(aiBadge);
+  }
+  if (resolvedFindingIds.has(f.id)) {
+    const resBadge = document.createElement("span");
+    resBadge.className = "badge badge-user";
+    resBadge.textContent = "Clarified";
+    badges.appendChild(resBadge);
   }
 
   top.appendChild(titleWrap);
@@ -1371,7 +1415,10 @@ async function applyClarification(q, ansInput, applyBtn, inlineErr, appliedBox) 
           clarifications: Array.from(submittedClarifications.values()),
         }),
       },
-      CLARIFY_TIMEOUT_MS
+      CLARIFY_TIMEOUT_MS,
+      () => {
+        applyBtn.textContent = "Waking server…";
+      }
     );
 
     let data = null;
@@ -1431,6 +1478,8 @@ async function applyClarification(q, ansInput, applyBtn, inlineErr, appliedBox) 
       currentReview.scope_radar = data.updated_scope_radar;
       renderScopeRadar(currentReview.scope_radar);
     }
+    updateIntelligence(currentReview);
+    renderFindings(currentReview.findings || [], currentReview.ai_suggestions || []);
     if (data.remaining_questions) {
       currentReview.questions = data.remaining_questions;
     }

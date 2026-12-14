@@ -48,6 +48,13 @@ CLAUSE_VERB_RE = re.compile(
     re.IGNORECASE,
 )
 
+# "no website or billing required", "no login or payments", "no GDPR compliance needed"
+_NO_LIST_RE = re.compile(r"\bno\b", re.IGNORECASE)
+_CONTRAST_OR_POSITIVE_VERB_RE = re.compile(
+    r"\b(?:but|however|instead|though|although|rather|build|make|create|need|want|have|support|require|add|include)\b",
+    re.IGNORECASE,
+)
+
 _BOUNDARY_RE = re.compile(r"[.!?;\n]")
 
 
@@ -108,6 +115,22 @@ def exclusion_cue(
             return (
                 clause_start + coordinated.start(),
                 clause_start + coordinated.end("body"),
+                "leading",
+            )
+
+    no_matches = list(_NO_LIST_RE.finditer(prefix))
+    if no_matches:
+        no_m = no_matches[-1]
+        between = prefix[no_m.end() :]
+        words_between = re.findall(r"[A-Za-z0-9'-]+", between)
+        if (
+            len(words_between) <= 4
+            and not _CONTRAST_OR_POSITIVE_VERB_RE.search(between)
+            and ("," not in between or re.search(r"\b(?:or|and)\b", between, re.IGNORECASE))
+        ):
+            return (
+                clause_start + no_m.start(),
+                clause_start + no_m.end(),
                 "leading",
             )
 
