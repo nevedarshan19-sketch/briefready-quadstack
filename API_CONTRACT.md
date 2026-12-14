@@ -133,7 +133,10 @@ Runs the deterministic analysis and, optionally, the AI suggestion step.
         "confirmed_count": 1,
         "unclear_count": 0,
         "missing_count": 0,
-        "excluded_count": 0
+        "excluded_count": 0,
+        "user_provided_count": 0,
+        "why_it_matters": "Defines the core deliverable and business outcome, so effort is not spent building the wrong product.",
+        "coverage_explanation": "Complete: 1 confirmed decision(s)."
       }
     ],
     "critical_gaps": ["Target Users", "Data, Security & Privacy"],
@@ -169,9 +172,11 @@ Runs the deterministic analysis and, optionally, the AI suggestion step.
 
 Weights sum to 100. `overall_score = round(Σ(score × weight) / 100)`.
 
-Partial scoring: a covered category with `n` remaining gaps scores `max(25, 100 − 25n)`. No coverage + unclear = `40`; no coverage = `0`.
+Partial scoring: a covered category with `n` remaining gaps scores `max(25, 100 − 25n)`. No coverage + unclear = `40`; no coverage and no decision = `0`.
 
 Exclusions are reported in `excluded_count`, never counted as confirmed coverage and never reported as missing. A category whose requirements were all explicitly excluded can be `complete` with no positive coverage.
+
+Clarification answers are reported in `user_provided_count`, separate from original evidence. A category covered only by an answer is `partial` at `75`, never a false `100`; a category with no confirmed, unclear, missing, excluded, or user-provided decisions is always `missing`/`0`. Category status distinguishes `complete`, `partial`, `unclear` (ambiguous evidence only), and `missing`. `why_it_matters` explains the category's product relevance and `coverage_explanation` states exactly why coverage is complete or incomplete.
 
 Project context is deterministic and additive: `project_type` is one of `website | application | logo_design | mixed | unknown`, `project_type_label` is human-readable, and `project_type_reason` quotes the exact request wording that supports it. It never changes scores. High-priority questions receive a concise `Scope context:` sentence tuned to the detected type.
 
@@ -254,23 +259,62 @@ Legacy category names (`Budget`, `Timeline`, `Features & Scope`, …) are normal
   "updated_scope_radar": { "…": "full ScopeRadarReport after re-evaluation" },
   "remaining_questions": [ "…unresolved ClientQuestion objects…" ],
   "resolved_categories": ["Timeline, Budget & Constraints"],
+  "completed_categories": ["Timeline, Budget & Constraints"],
   "resolved_finding_ids": ["f_6"],
   "version": 1,
+  "original_requirements": [
+    {
+      "category": "Objective & Business Goals",
+      "title": "Project deliverable identified",
+      "quote": "Build a restaurant website",
+      "start": 0,
+      "end": 25,
+      "source": "original_text"
+    }
+  ],
+  "clarification_answers": [ "…same user_provided entries as clarifications…" ],
+  "unresolved_decisions": [
+    { "category": "Target Users", "title": "Target users or audience not stated", "label": "Missing", "needs_review": false }
+  ],
+  "recommendations": [
+    {
+      "category": "Target Users",
+      "text": "Confirm 'Target users or audience not stated' with the client before estimating or signing off.",
+      "status": "recommendation_only",
+      "confirmed": false
+    }
+  ],
+  "conflicting_answers": [],
   "summary": {
     "score_before": 15,
     "score_after": 22,
     "score_delta": 7,
     "categories_resolved": 1,
+    "categories_completed": 1,
     "questions_before": 9,
     "questions_after": 8,
-    "questions_resolved": 1
+    "questions_resolved": 1,
+    "original_requirements": 1,
+    "user_provided_answers": 1,
+    "unresolved_decisions": 8,
+    "conflicting_answers": 0
   },
   "source": "user_provided",
-  "note": "Client answers were linked to their questions and open findings, then the brief and ScopeRadar were re-evaluated. The original request text is preserved unchanged and history is append-only."
+  "note": "Client answers were linked to their questions and open findings, then the brief and ScopeRadar were re-evaluated. The original request text is preserved unchanged and history is append-only. Original evidence, user-provided answers, unresolved decisions, and recommendations are reported separately."
 }
 ```
 
 The server is stateless: history is append-only and kept by the client. `original_text` is never modified.
+
+`resolved_categories` lists categories linked by at least one answer (they may still be partial). `completed_categories` and `summary.categories_completed` list only categories whose coverage is actually `complete` after re-evaluation.
+
+Source separation is explicit:
+
+- `original_requirements` only contains `Confirmed`, non-excluded findings with exact original-text quotes and offsets.
+- `clarification_answers` (and `clarifications`) only contain `source: "user_provided"` answers and never carry quote/offset fields.
+- `unresolved_decisions` lists remaining `Unclear`/`Missing` findings.
+- `recommendations` are `recommendation_only` and `confirmed: false`; they are never merged into confirmed requirements.
+- `conflicting_answers` reports two or more different answers to the same question; coverage is not counted twice.
 
 ---
 

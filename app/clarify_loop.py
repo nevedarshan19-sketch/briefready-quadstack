@@ -21,7 +21,13 @@ import re
 from typing import Any, Dict, List, Set, Tuple
 
 from app.analysis_bridge import run_analysis
-from app.categories import CATEGORY_TO_BRIEF_FIELD, normalize_category
+from app.categories import (
+    CATEGORY_RATIONALE,
+    CATEGORY_TO_BRIEF_FIELD,
+    category_coverage_explanation,
+    normalize_category,
+    score_category,
+)
 from app.nlp_helper import nlp_helper
 from app.output_builder import build_outputs
 from app.schemas import CategoryScore, CategoryStatus, ScopeRadarReport
@@ -141,30 +147,11 @@ def _rescore_radar(
         )
         unclear = sum(1 for f in remaining_gaps if f.label.value == "Unclear")
         missing = sum(1 for f in remaining_gaps if f.label.value == "Missing")
-        covered = confirmed > 0 or len(resolved_gaps) > 0
+        answered = len(resolved_gaps)
 
-        if gap_findings and not remaining_gaps:
-            # The client answered every open decision in this category.
-            status = CategoryStatus.COMPLETE
-            score = 100
-        elif covered and unclear == 0 and missing == 0:
-            status = CategoryStatus.COMPLETE
-            score = 100
-        elif covered:
-            status = CategoryStatus.PARTIAL
-            score = max(25, 100 - 25 * (unclear + missing))
-        elif unclear > 0:
-            status = CategoryStatus.PARTIAL
-            score = 40 if missing == 0 else max(25, 100 - 25 * (unclear + missing))
-        elif excluded > 0 and unclear == 0 and missing == 0:
-            status = CategoryStatus.COMPLETE
-            score = 100
-        elif excluded > 0:
-            status = CategoryStatus.PARTIAL
-            score = max(25, 100 - 25 * (unclear + missing))
-        else:
-            status = CategoryStatus.MISSING
-            score = 0
+        status, score = score_category(
+            confirmed, unclear, missing, excluded, answered
+        )
 
         if status != CategoryStatus.COMPLETE and cat.category in (
             "Objective & Business Goals",
@@ -185,6 +172,11 @@ def _rescore_radar(
                 unclear_count=unclear,
                 missing_count=missing,
                 excluded_count=excluded,
+                user_provided_count=answered,
+                why_it_matters=CATEGORY_RATIONALE.get(cat.category, ""),
+                coverage_explanation=category_coverage_explanation(
+                    status, confirmed, unclear, missing, excluded, answered
+                ),
             )
         )
 
@@ -229,6 +221,30 @@ def apply_clarifications(
         seen_keys.add(key)
         deduped.append(item)
     clarifications = deduped
+
+    # Contradictory answers to the same question must be surfaced, not silently
+    # merged into a single confident decision.
+    answer_groups: Dict[str, List[str]] = {}
+    question_texts: Dict[str, str] = {}
+    for item in clarifications:
+        answer = str(item.get("client_answer") or "").strip()
+        if not answer:
+            continue
+        key = str(item.get("question_id") or item.get("question_text") or "")
+        question_texts.setdefault(key, str(item.get("question_text") or ""))
+        answers = answer_groups.setdefault(key, [])
+        if answer.lower() not in {a.lower() for a in answers}:
+            answers.append(answer)
+    conflicting_answers = [
+        {
+            "question_id": key,
+            "question_text": question_texts.get(key, ""),
+            "answers": answers,
+            "status": "contradictory",
+        }
+        for key, answers in answer_groups.items()
+        if len(answers) > 1
+    ]
 
     updated_brief = deepcopy(brief)
     applied: List[Dict[str, Any]] = []
@@ -315,7 +331,55 @@ def apply_clarifications(
     resolved_categories = sorted(
         {c for c in (item["question_category"] for item in applied)}
     )
+    # "Resolved" above means "linked by an answer"; a category can still be
+    # partial. Report completion separately so consumers cannot read an answered
+    # but incomplete category as finished.
+    completed_categories = sorted(
+        c.category
+        for c in updated_radar.categories
+        if c.status == CategoryStatus.COMPLETE
+    )
     score_delta = score_after - score_before
+
+    # Keep original evidence, user-provided answers, unresolved decisions, and
+    # recommendation-only suggestions visibly separate. Answers are never given
+    # source offsets, so they can never masquerade as original quotations.
+    original_requirements = [
+        {
+            "category": f.category,
+            "title": f.title,
+            "quote": f.evidence.quote,
+            "start": f.evidence.start,
+            "end": f.evidence.end,
+            "source": "original_text",
+        }
+        for f in findings
+        if f.label.value == "Confirmed"
+        and f.polarity.value != "excluded"
+        and f.evidence is not None
+    ]
+    unresolved_decisions = [
+        {
+            "category": f.category,
+            "title": f.title,
+            "label": f.label.value,
+            "needs_review": bool(f.needs_review),
+        }
+        for f in findings
+        if f.label.value in ("Unclear", "Missing")
+        and f.id not in resolved_finding_ids
+    ]
+    recommendations = [
+        {
+            "category": f.category,
+            "text": f"Confirm '{f.title}' with the client before estimating or signing off.",
+            "status": "recommendation_only",
+            "confirmed": False,
+        }
+        for f in findings
+        if f.label.value in ("Unclear", "Missing")
+        and f.id not in resolved_finding_ids
+    ][:8]
 
     return {
         "original_text": original_text,
@@ -326,21 +390,34 @@ def apply_clarifications(
         "updated_scope_radar": updated_radar.dict(),
         "remaining_questions": [q.dict() for q in remaining_questions],
         "resolved_categories": resolved_categories,
+        "completed_categories": completed_categories,
         "resolved_finding_ids": sorted(resolved_finding_ids),
         "version": len(applied),
+        "original_requirements": original_requirements,
+        "clarification_answers": applied,
+        "unresolved_decisions": unresolved_decisions,
+        "recommendations": recommendations,
+        "conflicting_answers": conflicting_answers,
         "summary": {
             "score_before": score_before,
             "score_after": score_after,
             "score_delta": score_delta,
             "categories_resolved": len(resolved_categories),
+            "categories_completed": len(completed_categories),
             "questions_before": len(sorted_questions),
             "questions_after": len(remaining_questions),
             "questions_resolved": len(sorted_questions) - len(remaining_questions),
+            "original_requirements": len(original_requirements),
+            "user_provided_answers": len(applied),
+            "unresolved_decisions": len(unresolved_decisions),
+            "conflicting_answers": len(conflicting_answers),
         },
         "source": "user_provided",
         "note": (
             "Client answers were linked to their questions and open findings, then "
             "the brief and ScopeRadar were re-evaluated. The original request text is "
-            "preserved unchanged and history is append-only."
+            "preserved unchanged and history is append-only. Original evidence, "
+            "user-provided answers, unresolved decisions, and recommendations are "
+            "reported separately."
         ),
     }

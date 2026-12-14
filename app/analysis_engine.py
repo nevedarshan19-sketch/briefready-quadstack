@@ -11,12 +11,16 @@ import re
 from typing import Dict, List, Optional, Tuple
 
 from app.categories import (
+    CATEGORY_RATIONALE,
     CATEGORY_WEIGHTS,
     CRITICAL_CATEGORIES,
     SCOPERADAR_CATEGORIES,
+    category_coverage_explanation,
+    score_category,
 )
 from app.nlp_helper import NlpSignals
 from app.scope_language import (
+    CLAUSE_VERB_RE,
     NEGATION_CUE_RE,
     exclusion_cue,
     first_positive_match,
@@ -86,7 +90,8 @@ def _evidence_lock_span(original_text: str, start: int, end: int) -> EvidenceSpa
 
 
 _EXCLUSION_QUALIFIER_RE = re.compile(
-    r"\s+(?:yet|for\s+now|at\s+this\s+stage|currently|at\s+all|right\s+now)\b",
+    r"\s+(?:yet|for\s+now|at\s+this\s+stage|currently|at\s+all|right\s+now|"
+    r"required|needed)\b",
     re.IGNORECASE,
 )
 
@@ -110,7 +115,7 @@ def _exclusion_span(
         last_sep = None
         for sep in re.finditer(r"\b(?:or|and)\b|,", between, re.IGNORECASE):
             last_sep = sep
-        if last_sep is not None:
+        if last_sep is not None and CLAUSE_VERB_RE.search(between):
             span_start = cue_end + last_sep.end()
             # Drop a leading verb so the quote reads as the excluded object
             # ("handle billing yet" -> "billing yet"). Only when the quote
@@ -165,6 +170,15 @@ def _has_confirmed_feature(findings: List[Finding], title: str) -> bool:
         f.title == title and f.label == FindingLabel.CONFIRMED for f in findings
     )
 
+
+def _is_excluded(findings: List[Finding], *needles: str) -> bool:
+    """True when any explicit exclusion title contains one of the needles."""
+    lowered = [n.lower() for n in needles]
+    return any(
+        f.polarity == FindingPolarity.EXCLUDED
+        and any(n in f.title.lower() for n in lowered)
+        for f in findings
+    )
 
 
 def analyze_request(
@@ -262,6 +276,8 @@ def analyze_request(
         ("Billing", r"\b(?:billing|invoic(?:e|es|ing)|subscription\s+billing)\b"),
         ("Online payments", r"\bonline\s+payments?\b"),
         ("Payments", r"\bpayments?\b"),
+        ("iOS", r"\bios\b"),
+        ("Android", r"\bandroid\b"),
         ("Shopping cart", r"\bshopping\s+cart\b|\bcheckout\b"),
         ("Online booking", r"\bonline\s+booking\b|\btable\s+booking\b|\bappointment\s+booking\b"),
         ("User accounts / login", r"\blogin\b|\buser\s+accounts?\b|\bsign\s*up\b"),
@@ -315,29 +331,82 @@ def analyze_request(
                 )
             )
 
-    # Explicit platforms are confirmed requirements, never questions.
+    # Explicit platforms are confirmed requirements, never questions. When the
+    # same platform is both requested and excluded, keep both exact statements
+    # and surface the contradiction instead of silently choosing one.
     for platform_label, platform_pat in (
         ("iOS", r"\bios\b"),
         ("Android", r"\bandroid\b"),
     ):
-        for match in re.finditer(platform_pat, original_text, re.IGNORECASE):
-            if is_negated_mention(original_text, match.start(), match.end()):
-                continue
-            span = _evidence_lock_span(original_text, match.start(), match.end())
+        matches = list(re.finditer(platform_pat, original_text, re.IGNORECASE))
+        if not matches:
+            continue
+        positives = [
+            m for m in matches
+            if not is_negated_mention(original_text, m.start(), m.end())
+        ]
+        negatives = [
+            m for m in matches
+            if is_negated_mention(original_text, m.start(), m.end())
+        ]
+
+        if positives and negatives:
+            pos_span = _expand_conflict_span(original_text, positives[0])
+            neg_span = _expand_conflict_span(original_text, negatives[0])
+            used_spans.append((pos_span.start, pos_span.end))
+            used_spans.append((neg_span.start, neg_span.end))
             findings.append(
                 Finding(
                     id=next_fid(),
                     category="Functional Requirements",
-                    label=FindingLabel.CONFIRMED,
-                    polarity=FindingPolarity.REQUIRED,
-                    title=f"{platform_label} platform",
-                    detail=f"{platform_label} platform",
-                    evidence=span,
-                    source=FindingSource.RULES,
+                    label=FindingLabel.UNCLEAR,
+                    polarity=FindingPolarity.UNKNOWN,
+                    title=f"Conflicting statements for {platform_label} platform",
+                    detail=(
+                        "Conflicting instructions detected: "
+                        f'"{pos_span.quote}" vs. "{neg_span.quote}"'
+                    ),
+                    evidence=pos_span,
+                    additional_evidence=[neg_span],
+                    needs_review=True,
+                    reason="The same platform appears in both an inclusion and an exclusion statement.",
                 )
             )
-            used_spans.append((span.start, span.end))
-            break
+            questions.append(
+                ClientQuestion(
+                    id=next_qid(),
+                    priority=QuestionPriority.HIGH,
+                    category="Functional Requirements",
+                    question=f"Should {platform_label} be included or excluded?",
+                    why_it_matters=(
+                        f'The request says both "{pos_span.quote}" and '
+                        f'"{neg_span.quote}".'
+                    ),
+                    blocks=["scope", "cost"],
+                )
+            )
+            continue
+
+        if not positives:
+            # A pure exclusion is already recorded as a first-class exclusion.
+            continue
+
+        span = _evidence_lock_span(
+            original_text, positives[0].start(), positives[0].end()
+        )
+        findings.append(
+            Finding(
+                id=next_fid(),
+                category="Functional Requirements",
+                label=FindingLabel.CONFIRMED,
+                polarity=FindingPolarity.REQUIRED,
+                title=f"{platform_label} platform",
+                detail=f"{platform_label} platform",
+                evidence=span,
+                source=FindingSource.RULES,
+            )
+        )
+        used_spans.append((span.start, span.end))
 
     # ------------------------------------------------------------------
     # 2a. Features, platforms & exclusions (EvidenceLock: negation, uncertainty, conflicts)
@@ -354,7 +423,7 @@ def analyze_request(
         (r"\b\d+\s+pages?\b", "Page count"),
         (r"\bworkout\s+logs?\b|\bworkout\s+tracking\b|\bworkout\s+journal\b", "Workout logging"),
         (r"\bchat\b|\bin-app\s+messag(?:e|es|ing)\b|\bmessaging\b", "In-app chat"),
-        (r"\bprogress\s+tracking\b|\bworkout\s+history\b|\bprogress\s+history\b", "Progress tracking"),
+        (r"\bprogress\s+tracking\b|\bworkout\s+history\b|\bprogress\s+history\b", "Workout history & progress"),
         (r"\bpush\s+notifications?\b|\bnotifications?\b", "Notifications"),
         (r"\broles?\b|\bpermissions?\b", "User roles & permissions"),
         (r"\bbilling\b|\bsubscriptions?\b|\binvoic(?:e|es|ing)\b", "Billing"),
@@ -431,7 +500,7 @@ def analyze_request(
             span = _exclusion_span(
                 original_text, first_m.start(), first_m.end(), first_cue
             )
-            used_spans.append((span.start, span.end()))
+            used_spans.append((span.start, span.end))
             findings.append(
                 Finding(
                     id=next_fid(),
@@ -550,7 +619,9 @@ def analyze_request(
             r"\b(?:permissions?|access\s+rights?|privileges?)\b",
         )
 
-        if roles_match is None:
+        if roles_match is None and not _is_excluded(
+            findings, "user accounts", "user roles"
+        ):
             findings.append(
                 Finding(
                     id=next_fid(),
@@ -572,7 +643,9 @@ def analyze_request(
                 )
             )
 
-        if permissions_match is None:
+        if permissions_match is None and not _is_excluded(
+            findings, "permissions", "user roles"
+        ):
             findings.append(
                 Finding(
                     id=next_fid(),
@@ -597,7 +670,7 @@ def analyze_request(
         if first_positive_match(
             original_text,
             r"\b(?:push\s+notifications?|notifications?)\b",
-        ) is None:
+        ) is None and not _is_excluded(findings, "notification"):
             findings.append(
                 Finding(
                     id=next_fid(),
@@ -623,7 +696,9 @@ def analyze_request(
             if first_positive_match(
                 original_text,
                 r"\b(?:workout\s+history|progress\s+tracking|progress\s+history|history|progress)\b",
-            ) is None:
+            ) is None and not _is_excluded(
+                findings, "workout history", "progress tracking"
+            ):
                 findings.append(
                     Finding(
                         id=next_fid(),
@@ -712,7 +787,7 @@ def analyze_request(
     ) is not None and first_positive_match(
         original_text,
         r"\b(?:login|accounts?|sign\s*up|auth(?:entication)?|roles?|admin|guest\s+checkout)\b",
-    ) is None:
+    ) is None and not _is_excluded(findings, "user accounts", "user roles"):
         findings.append(
             Finding(
                 id=next_fid(),
@@ -723,12 +798,14 @@ def analyze_request(
                 detail="To be confirmed",
             )
         )
+        admin_excluded = _is_excluded(findings, "admin panel")
+        role_examples = "distinct roles" if admin_excluded else "distinct roles (e.g., customer vs. admin)"
         questions.append(
             ClientQuestion(
                 id=next_qid(),
                 priority=QuestionPriority.MEDIUM,
                 category="Functional Requirements",
-                question="Will users need login/accounts or distinct roles (e.g., customer vs. admin)?",
+                question=f"Will users need login/accounts or {role_examples}?",
                 why_it_matters="Authentication and user roles affect architecture, security, and effort.",
                 blocks=["scope", "cost"],
             )
@@ -1395,29 +1472,8 @@ def analyze_request(
         # Explainable scoring: a partially covered category loses 25 points per
         # unresolved gap, floored at 25. Resolving a gap therefore improves the
         # score immediately instead of only when the whole category is complete.
-        open_gaps = uncl + miss
-        if conf > 0 and open_gaps == 0:
-            status = CategoryStatus.COMPLETE
-            score = 100
-        elif conf > 0:
-            status = CategoryStatus.PARTIAL
-            score = max(25, 100 - 25 * open_gaps)
-        elif uncl > 0:
-            status = CategoryStatus.PARTIAL
-            # An unclear-only category is worth 40, but real missing decisions
-            # must still count so answering one question can never lower the
-            # score relative to the initial review.
-            score = 40 if miss == 0 else max(25, 100 - 25 * (uncl + miss))
-        elif excl > 0 and open_gaps == 0:
-            # Everything in this category was explicitly excluded.
-            status = CategoryStatus.COMPLETE
-            score = 100
-        elif excl > 0:
-            status = CategoryStatus.PARTIAL
-            score = max(25, 100 - 25 * open_gaps)
-        else:
-            status = CategoryStatus.MISSING
-            score = 0
+        # The shared scorer also guarantees an empty category is never complete.
+        status, score = score_category(conf, uncl, miss, excl)
 
         if status != CategoryStatus.COMPLETE and cat in CRITICAL_CATEGORIES:
             critical_gaps.append(cat)
@@ -1432,6 +1488,11 @@ def analyze_request(
                 unclear_count=uncl,
                 missing_count=miss,
                 excluded_count=excl,
+                user_provided_count=0,
+                why_it_matters=CATEGORY_RATIONALE.get(cat, ""),
+                coverage_explanation=category_coverage_explanation(
+                    status, conf, uncl, miss, excl
+                ),
             )
         )
 

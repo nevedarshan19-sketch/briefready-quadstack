@@ -92,7 +92,7 @@ Eight business categories with weights summing to 100:
 | Deliverables & Acceptance | 15 |
 | Timeline, Budget & Constraints | 10 |
 
-Overall score is the weighted mean. Partial scoring is explainable: a covered category with `n` unresolved gaps scores `max(25, 100 − 25n)`. Resolving one gap improves the score immediately.
+Overall score is the weighted mean. Partial scoring is explainable: a covered category with `n` unresolved gaps scores `max(25, 100 − 25n)`. Resolving one gap improves the score immediately. The initial analysis and ClarifyLoop use one shared scorer, so an answer can never lower coverage. An empty category is always `missing`/`0`; a category covered only by clarification answers is `partial` at `75`, never a false `100`. Categories distinguish `complete`, `partial`, `unclear`, and `missing`, and each carries `why_it_matters` plus a deterministic `coverage_explanation`.
 
 Project-type context is inferred only from explicit request wording: `website`, `application`, `logo_design`, `mixed`, or `unknown`. It is additive, deterministic, and never changes coverage. High-priority questions gain a concise `Scope context:` sentence for the detected type, and `project_type_reason` quotes the wording that supports the classification.
 
@@ -115,7 +115,7 @@ The engine compares positive and negative clauses across the whole request. Nega
 
 ### 4.4 ClarifyLoop
 
-The full ten-step cycle: generate, prioritize, edit, client response, save, link, re-evaluate, update brief, show changes, preserve history. The server is stateless; history is append-only in the browser. `original_text` is never mutated.
+The full ten-step cycle: generate, prioritize, edit, client response, save, link, re-evaluate, update brief, show changes, preserve history. The server is stateless; history is append-only in the browser. `original_text` is never mutated. Answers are tagged `source: "user_provided"` and carry no quote/offset fields, so they can never masquerade as original evidence. The response separates `original_requirements` (exact original quotes), `clarification_answers`, `unresolved_decisions`, and `recommendations` (`recommendation_only`, never confirmed). Exact duplicate answers are applied once; two different answers to the same question are reported in `conflicting_answers` without double-counting coverage.
 
 ### 4.5 Optional AI
 
@@ -152,7 +152,7 @@ Environment: macOS, Python 3.11.17, local virtual environment, deterministic rul
 | Review latency | mean 2.04 ms, median 1.83 ms, max 5.04 ms |
 | Clarifications preserving original text | 6 / 6 |
 
-Sample scores range from 15 to 70 depending on coverage. ClarifyLoop deltas for the first answered question ranged from +2 to +15 across the six samples.
+Sample scores range from 15 to 70 depending on coverage. ClarifyLoop deltas for the first answered question ranged from 0 to +11 across the six samples; no sample's coverage decreased.
 
 These numbers are produced by `tests/measure_round3.py` and stored in `docs/round3_metrics.json`. No AI accuracy percentage is claimed because it was not measured with a labelled live-AI corpus.
 

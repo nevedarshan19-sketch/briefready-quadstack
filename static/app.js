@@ -107,6 +107,46 @@ function showToast(message) {
   }, 2400);
 }
 
+/* Free Render instances can take 30-60 seconds to wake. Fail fast on dead
+   connections instead of leaving the UI waiting forever, and keep a retry path. */
+const REVIEW_TIMEOUT_MS = 120000;
+const CLARIFY_TIMEOUT_MS = 90000;
+const QUICK_TIMEOUT_MS = 20000;
+let wakeTimer = null;
+
+function fetchWithTimeout(url, options = {}, timeoutMs = QUICK_TIMEOUT_MS) {
+  if (typeof AbortController === "undefined") return fetch(url, options);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  return fetch(url, { ...options, signal: controller.signal }).finally(() => {
+    clearTimeout(timer);
+  });
+}
+
+function isTimeoutError(error) {
+  return Boolean(error && error.name === "AbortError");
+}
+
+function clearWakeWatch() {
+  if (wakeTimer) {
+    clearTimeout(wakeTimer);
+    wakeTimer = null;
+  }
+}
+
+function startWakeWatch() {
+  clearWakeWatch();
+  wakeTimer = setTimeout(() => {
+    if (!isSubmitting) return;
+    const sub = document.getElementById("loadingSub");
+    if (sub) {
+      sub.textContent =
+        "The free-hosted API may be waking up. This usually takes 30–60 seconds; your request is still in progress.";
+    }
+    setServiceStatus("pending", "Server waking…");
+  }, 7000);
+}
+
 async function copyTextToClipboard(text, successMsg) {
   if (!text) return;
   try {
@@ -146,7 +186,7 @@ function escapeHtml(str) {
 async function loadSamplesIfNeeded() {
   if (samplesCache.length > 0) return samplesCache;
   try {
-    const res = await fetch("/api/samples");
+    const res = await fetchWithTimeout("/api/samples", {}, QUICK_TIMEOUT_MS);
     if (res.ok) {
       const data = await res.json();
       samplesCache = data.samples || [];
@@ -186,8 +226,8 @@ async function init() {
   updateCharCounter();
   try {
     const [healthRes, samplesRes] = await Promise.all([
-      fetch("/api/health"),
-      fetch("/api/samples"),
+      fetchWithTimeout("/api/health", {}, QUICK_TIMEOUT_MS),
+      fetchWithTimeout("/api/samples", {}, QUICK_TIMEOUT_MS),
     ]);
     if (healthRes.ok) {
       const h = await healthRes.json();
@@ -201,17 +241,36 @@ async function init() {
       }
       setServiceStatus("ok", h.status === "ok" ? "All systems operational" : "Service degraded");
     } else {
-      setServiceStatus("offline", "API unavailable");
+      setServiceStatus("offline", "API unavailable — retry");
     }
     if (samplesRes.ok) {
       const s = await samplesRes.json();
       samplesCache = s.samples || [];
       renderSampleChips(samplesCache);
     }
-  } catch (_) {
+  } catch (error) {
     document.getElementById("nlpStatusText").textContent = "Engine: offline";
-    setServiceStatus("offline", "API unavailable");
+    setServiceStatus(
+      isTimeoutError(error) ? "pending" : "offline",
+      isTimeoutError(error) ? "Server waking — retry" : "API unavailable — retry"
+    );
   }
+}
+
+const serviceStatus = document.getElementById("serviceStatus");
+if (serviceStatus) {
+  serviceStatus.addEventListener("click", () => {
+    init();
+  });
+  serviceStatus.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      init();
+    }
+  });
+  serviceStatus.setAttribute("role", "button");
+  serviceStatus.setAttribute("tabindex", "0");
+  serviceStatus.setAttribute("title", "Click to retry the connection");
 }
 
 function updateCharCounter() {
@@ -309,11 +368,17 @@ function setSubmittingState(loading) {
   reviewBtn.disabled = loading;
   reviewSpinner.classList.toggle("hidden", !loading);
   reviewBtnText.textContent = loading ? "Analysing…" : "Analyse Request";
+  const loadingSub = document.getElementById("loadingSub");
+  if (loadingSub && loading) {
+    loadingSub.textContent =
+      "Matching evidence, scoring eight categories, and generating questions…";
+  }
   if (loading) {
     emptyState.classList.add("hidden");
     resultsContainer.classList.add("hidden");
     loadingState.classList.remove("hidden");
   } else {
+    clearWakeWatch();
     loadingState.classList.add("hidden");
   }
 }
@@ -343,16 +408,21 @@ async function runReview() {
   evidenceInspector.classList.add("hidden");
 
   setSubmittingState(true);
+  startWakeWatch();
 
   try {
-    const res = await fetch("/api/review", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        text: textVal,
-        use_ai: useAiToggle.checked,
-      }),
-    });
+    const res = await fetchWithTimeout(
+      "/api/review",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: textVal,
+          use_ai: useAiToggle.checked,
+        }),
+      },
+      REVIEW_TIMEOUT_MS
+    );
 
     let data = null;
     try {
@@ -376,21 +446,50 @@ async function runReview() {
 
     currentReview = data;
     lastReviewedText = textVal;
+    setServiceStatus("ok", "All systems operational");
     renderAll(data);
-  } catch (_) {
+  } catch (error) {
     if (currentReview) {
       resultsContainer.classList.remove("hidden");
     } else {
       emptyState.classList.remove("hidden");
     }
-    showError("Network error while contacting BriefReady API.", "Check that the FastAPI server is running.");
+    if (isTimeoutError(error)) {
+      setServiceStatus("pending", "Server waking — retry");
+      showError(
+        "The API took too long to respond.",
+        "Free hosting can take 30–60 seconds to wake. Please retry.",
+        runReview
+      );
+    } else {
+      setServiceStatus("offline", "API unavailable — retry");
+      showError(
+        "Network error while contacting BriefReady API.",
+        "Check your connection, then retry.",
+        runReview
+      );
+    }
   } finally {
     setSubmittingState(false);
   }
 }
 
-function showError(msg, detail) {
-  errorBanner.textContent = detail ? `${msg} (${detail})` : msg;
+function showError(msg, detail, retryFn) {
+  errorBanner.innerHTML = "";
+  const text = document.createElement("span");
+  text.textContent = detail ? `${msg} (${detail})` : msg;
+  errorBanner.appendChild(text);
+  if (typeof retryFn === "function") {
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.className = "btn btn-secondary btn-sm banner-retry";
+    retry.textContent = "Retry";
+    retry.addEventListener("click", () => {
+      hideError();
+      retryFn();
+    });
+    errorBanner.appendChild(retry);
+  }
   errorBanner.classList.remove("hidden");
 }
 
@@ -651,8 +750,18 @@ function renderScopeRadar(radar) {
     meta.className = "cat-meta";
     const desc = CATEGORY_DESCRIPTIONS[cat.category] || "";
     const excluded = cat.excluded_count || 0;
+    const answered = cat.user_provided_count || 0;
     const excludedText = excluded > 0 ? `, ${excluded} excluded` : "";
-    meta.textContent = `${desc} (${cat.confirmed_count} confirmed, ${cat.unclear_count} unclear, ${cat.missing_count} missing${excludedText})`;
+    const answeredText = answered > 0 ? `, ${answered} user-provided` : "";
+    meta.textContent = `${desc} (${cat.confirmed_count} confirmed, ${cat.unclear_count} unclear, ${cat.missing_count} missing${answeredText}${excludedText})`;
+
+    const why = document.createElement("div");
+    why.className = "cat-why";
+    why.textContent = `Why it matters: ${cat.why_it_matters || "This decision changes scope, risk, or cost."}`;
+
+    const note = document.createElement("div");
+    note.className = `cat-note cat-note-${cat.status}`;
+    note.textContent = cat.coverage_explanation || "";
 
     const bar = document.createElement("div");
     bar.className = `cat-bar cat-bar-${cat.status}`;
@@ -663,6 +772,8 @@ function renderScopeRadar(radar) {
 
     card.appendChild(top);
     card.appendChild(meta);
+    card.appendChild(why);
+    if (note.textContent) card.appendChild(note);
     card.appendChild(bar);
     grid.appendChild(card);
   });
@@ -1250,14 +1361,18 @@ async function applyClarification(q, ansInput, applyBtn, inlineErr, appliedBox) 
   });
 
   try {
-    const res = await fetch("/api/clarify", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        original_text: currentReview.original_text,
-        clarifications: Array.from(submittedClarifications.values()),
-      }),
-    });
+    const res = await fetchWithTimeout(
+      "/api/clarify",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          original_text: currentReview.original_text,
+          clarifications: Array.from(submittedClarifications.values()),
+        }),
+      },
+      CLARIFY_TIMEOUT_MS
+    );
 
     let data = null;
     try {
@@ -1346,10 +1461,12 @@ async function applyClarification(q, ansInput, applyBtn, inlineErr, appliedBox) 
 
     // Re-render questions so resolved categories disappear.
     renderQuestions(currentReview.questions);
-  } catch (_) {
+  } catch (error) {
     if (previousClarification) submittedClarifications.set(q.id, previousClarification);
     else submittedClarifications.delete(q.id);
-    inlineErr.textContent = "Network error while contacting /api/clarify.";
+    inlineErr.textContent = isTimeoutError(error)
+      ? "The API took too long to respond while re-evaluating. Please retry."
+      : "Network error while contacting /api/clarify. Please retry.";
     inlineErr.classList.remove("hidden");
     applyBtn.disabled = false;
     applyBtn.textContent = clarifiedAnswers.has(q.id) ? "Update Answer" : "Apply Answer";

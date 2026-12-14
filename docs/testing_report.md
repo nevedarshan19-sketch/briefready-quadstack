@@ -1,7 +1,7 @@
 # Technical Testing Report — BriefReady Sigma
 
 **Team:** QuadStack  
-**Date:** 13 December 2026  
+**Date:** 14 December 2026  
 **Environment:** macOS (darwin), Python 3.11.17, local `.venv`, deterministic rules only (no AI key used for the measurements below)  
 **Reproduce:** `python -m unittest discover -s tests -v` and `python -m tests.measure_round3`
 
@@ -11,7 +11,7 @@
 
 | Metric | Result |
 | --- | ---: |
-| Automated tests | **29 / 29 passed** |
+| Automated tests | **37 / 37 passed** |
 | Labelled request cases | **13 / 13 passed** |
 | EvidenceLock violations (labelled + samples) | **0** |
 | Public samples reviewed | **6 / 6 succeeded** |
@@ -19,7 +19,7 @@
 | Canonical ScopeRadar categories | **8** |
 | Category weights | **sum to 100** |
 | Clarifications preserving `original_text` | **6 / 6 samples** |
-| Review latency (deterministic) | mean **2.09 ms**, median **1.81 ms**, max **5.04 ms** |
+| Review latency (deterministic) | mean **2.23 ms**, median **1.99 ms**, max **5.36 ms** |
 
 ## 2. Test inventory
 
@@ -54,6 +54,17 @@
 27. Round 3 uncertain deadline and contradictions
 28. Round 3 missing audience and empty input
 29. Round 3 duplicate answers and refresh safety
+
+`tests/test_round3_stabilization.py` adds 8 focused tests:
+
+30. Required eight project scenarios
+31. Empty categories never receive full coverage
+32. Partial and complete categories are distinct
+33. Unclear categories are labelled unclear
+34. Duplicate and contradictory clarification answers
+35. Ten consecutive updates are cumulative and monotonic
+36. Missing security decisions have no evidence
+37. AI timeout falls back without inventing evidence
 
 ### Labelled cases (`tests/labelled_requests.json`)
 
@@ -101,7 +112,7 @@ For each sample, the first priority question was answered with `"Confirmed by cl
 | `bakery_branding` | 49 | 52 | +3 | 1 | yes |
 | `conflict_store` | 25 | 30 | +5 | 1 | yes |
 | `tech_and_privacy` | 70 | 81 | +11 | 1 | yes |
-| `long_contradiction` | 15 | 30 | +15 | 1 | yes |
+| `long_contradiction` | 15 | 26 | +11 | 1 | yes |
 
 Across all 6 samples: `original_text_unchanged = true`, a change log was returned, and no sample's coverage decreased.
 
@@ -149,8 +160,8 @@ To avoid unsupported claims, this report does **not** publish:
 
 | Metric | Round 2 | Round 3 |
 | --- | ---: | ---: |
-| Automated tests | 11 | **20** |
-| Labelled cases | 6 | **10** |
+| Automated tests | 11 | **37** |
+| Labelled cases | 6 | **13** |
 | ScopeRadar categories | 8 product | **8 business, weighted** |
 | ClarifyLoop | echo only | **full re-evaluation + change log + history** |
 | Contradiction scope | fixed features | **generalized cross-sentence** |

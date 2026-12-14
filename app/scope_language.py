@@ -32,6 +32,22 @@ _IMMEDIATE_NEGATION_RE = re.compile(
     re.IGNORECASE,
 )
 
+# "No workout history or progress tracking" — a bare "no" can govern a short
+# coordinated object list. The body is deliberately restricted so a new clause
+# or a directive verb cannot inherit the negation.
+_COORDINATED_NEGATION_RE = re.compile(
+    r"\b(?:not|no)\s+(?:a|an|the)?\s*"
+    r"(?P<body>[A-Za-z][A-Za-z0-9 '/&-]{0,60}?)"
+    r"(?:,?\s+(?:or|and)\s+(?:a|an|the)?\s*)$",
+    re.IGNORECASE,
+)
+
+CLAUSE_VERB_RE = re.compile(
+    r"\b(?:build|create|make|need|want|design|develop|add|include|provide|"
+    r"support|handle|use|launch|deliver|implement)\b",
+    re.IGNORECASE,
+)
+
 _BOUNDARY_RE = re.compile(r"[.!?;\n]")
 
 
@@ -62,9 +78,16 @@ def exclusion_cue(
         between = prefix[match.end() :]
         # A contrast between the cue and the object means the object is not
         # actually the thing being excluded ("don't have a budget, but need a
-        # website").
+        # website"). A new directive after a comma also starts a new thought
+        # ("without a website, build an app").
         if not re.search(
             r"\b(?:but|however|instead|though|although|rather)\b",
+            between,
+            re.IGNORECASE,
+        ) and not re.search(
+            r"[,;:]\s*(?:(?:and|then|also)\s+)?(?:please\s+)?"
+            r"(?:build|create|make|need|want|design|develop|add|include|"
+            r"provide|support|handle|use|launch|deliver|implement)\b",
             between,
             re.IGNORECASE,
         ):
@@ -77,6 +100,16 @@ def exclusion_cue(
             clause_start + immediate.end(),
             "leading",
         )
+
+    coordinated = _COORDINATED_NEGATION_RE.search(prefix)
+    if coordinated:
+        body = coordinated.group("body")
+        if not re.search(r"[,;:]", body) and not CLAUSE_VERB_RE.search(body):
+            return (
+                clause_start + coordinated.start(),
+                clause_start + coordinated.end("body"),
+                "leading",
+            )
 
     suffix = text[end:clause_end]
     trailing = TRAILING_EXCLUSION_RE.match(suffix)

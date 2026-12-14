@@ -40,6 +40,7 @@ class QuestionPriority(str, Enum):
 class CategoryStatus(str, Enum):
     COMPLETE = "complete"
     PARTIAL = "partial"
+    UNCLEAR = "unclear"
     MISSING = "missing"
 
 
@@ -105,6 +106,18 @@ class CategoryScore(BaseModel):
     excluded_count: int = Field(
         default=0,
         description="Explicit exclusions recorded for this category; they never count as missing requirements",
+    )
+    user_provided_count: int = Field(
+        default=0,
+        description="Answered clarification decisions for this category; kept separate from original evidence",
+    )
+    why_it_matters: str = Field(
+        default="",
+        description="Product rationale for why this decision category affects scope, risk, or cost",
+    )
+    coverage_explanation: str = Field(
+        default="",
+        description="Deterministic explanation of why coverage is complete or incomplete",
     )
 
 

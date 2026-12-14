@@ -318,6 +318,7 @@ p { margin: 0; }
   padding: 5px 10px;
   border-radius: 999px;
   white-space: nowrap;
+  cursor: pointer;
 }
 
 .status-dot {
@@ -335,6 +336,10 @@ p { margin: 0; }
 .service-status[data-state="offline"] .status-dot {
   background: var(--error);
   box-shadow: 0 0 0 3px var(--error-bg);
+}
+.service-status[data-state="pending"] .status-dot {
+  background: var(--warning);
+  box-shadow: 0 0 0 3px var(--warning-bg);
 }
 
 .theme-toggle {
@@ -804,6 +809,7 @@ kbd {
 .banner-error { background: var(--error-bg); color: var(--error); border-color: var(--error-border); }
 .banner-info { background: var(--primary-soft); color: var(--primary); border-color: var(--primary-border); }
 .banner-warning { background: var(--warning-bg); color: var(--warning); border-color: var(--warning-border); }
+.banner-retry { margin-left: 10px; vertical-align: middle; }
 
 /* ---------- Intelligence strip ---------- */
 .intel-grid {
@@ -1240,9 +1246,27 @@ mark.evidence-hl {
 }
 .cat-complete { background: var(--success-bg); color: var(--success); border: 1px solid var(--success-border); }
 .cat-partial { background: var(--warning-bg); color: var(--warning); border: 1px solid var(--warning-border); }
+.cat-unclear { background: var(--primary-soft); color: var(--primary); border: 1px solid var(--primary-border); }
 .cat-missing { background: var(--error-bg); color: var(--error); border: 1px solid var(--error-border); }
 
 .cat-meta { font-size: 10.5px; line-height: 1.4; color: var(--text-2); }
+
+.cat-why {
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: var(--text-3);
+  margin-top: 2px;
+}
+.cat-note {
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: var(--text-2);
+  margin-top: 2px;
+}
+.cat-note-partial { color: var(--warning); }
+.cat-note-unclear { color: var(--primary); }
+.cat-note-missing { color: var(--error); }
+.cat-note-complete { color: var(--success); }
 
 .cat-bar {
   height: 3px;
@@ -1254,6 +1278,7 @@ mark.evidence-hl {
 .cat-bar-fill { display: block; height: 100%; border-radius: inherit; background: var(--primary); }
 .cat-bar-complete .cat-bar-fill { background: var(--success); }
 .cat-bar-partial .cat-bar-fill { background: var(--warning); }
+.cat-bar-unclear .cat-bar-fill { background: var(--primary); }
 .cat-bar-missing .cat-bar-fill { background: var(--error); }
 
 .radar-methodology {
