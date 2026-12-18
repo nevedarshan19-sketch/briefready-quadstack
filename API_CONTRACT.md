@@ -33,7 +33,7 @@ Returns service status, NLP engine, AI configuration, limits, and privacy flags.
 
 ## `GET /api/samples`
 
-Returns public sample requests used by the UI, including a worked example, a conflicting request, a technical/privacy example, and a long-request contradiction example.
+Returns public sample requests used by the UI: restaurant worked example, full clinic booking demo (`clinic_demo`, with ambiguity + a dual-evidence payment conflict + gaps), gym app, bakery branding, conflicting payments, technical/privacy, and long contradiction.
 
 ---
 
@@ -220,10 +220,16 @@ Legacy category names (`Budget`, `Timeline`, `Features & Scope`, …) are normal
 
 | Status | Code | Meaning |
 | --- | --- | --- |
+| 400 | `INPUT_TOO_SHORT` | `original_text` has fewer than 5 non-whitespace characters |
+| 413 | `INPUT_TOO_LARGE` | `original_text` exceeds 10,000 characters |
 | 400 | `NO_CLARIFICATIONS` | No batch items and no legacy single answer |
 | 400 | `EMPTY_ANSWER` | A blank answer |
 | 413 | `ANSWER_TOO_LARGE` | An answer longer than 2,000 characters |
 | 413 | `TOO_MANY_CLARIFICATIONS` | More than 50 answers in one call |
+| 413 | `QUESTION_TEXT_TOO_LARGE` | `question_text` longer than 500 characters |
+| 413 | `CATEGORY_TOO_LARGE` | `question_category` longer than 100 characters |
+| 413 | `PAYLOAD_TOO_LARGE` | Combined request + answers + question metadata exceeds 60,000 characters |
+| 500 | `INTERNAL_ERROR` | Unexpected server failure (generic JSON; no request text echoed) |
 
 ### Success (`200`)
 
@@ -240,6 +246,9 @@ Legacy category names (`Budget`, `Timeline`, `Features & Scope`, …) are normal
       "resolved_value": "Rs 20,000",
       "brief_field": "budget",
       "source": "user_provided",
+      "status": "answered",
+      "applied_to_brief": true,
+      "needs_review_reason": null,
       "linked_question_ids": ["q_3"],
       "linked_finding_ids": ["f_6"]
     }
@@ -251,8 +260,11 @@ Legacy category names (`Budget`, `Timeline`, `Features & Scope`, …) are normal
       "brief_field": "budget",
       "before": "To be confirmed",
       "after": "Rs 20,000",
+      "submitted_answer": "Rs 20,000",
       "question_id": "q_3",
-      "source": "user_provided"
+      "source": "user_provided",
+      "accepted": true,
+      "status": "answered"
     }
   ],
   "updated_brief": { "…": "full StructuredBrief after clarification" },
@@ -307,6 +319,8 @@ Legacy category names (`Budget`, `Timeline`, `Features & Scope`, …) are normal
 The server is stateless: history is append-only and kept by the client. `original_text` is never modified.
 
 `resolved_categories` lists categories linked by at least one answer (they may still be partial). `completed_categories` and `summary.categories_completed` list only categories whose coverage is actually `complete` after re-evaluation.
+
+**Answer status.** Each applied entry has `status: "answered"` (linked and applied) or `status: "needs_review"` (recorded but not applied). Irrelevant answers and contradictory answers set `applied_to_brief: false` / `accepted: false`, leave the brief field, scope score, and open question unchanged, and include a `needs_review_reason`. The client UI maps `answered` to `Resolved` for linked questions and shows `Needs Review` warnings. Answers never carry `quote`/`start`/`end` fields and therefore can never masquerade as original evidence.
 
 Source separation is explicit:
 

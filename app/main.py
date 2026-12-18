@@ -7,6 +7,7 @@ Integrates:
 - Aditya Deshmukh: Side-by-side interactive frontend (static/)
 """
 
+import logging
 import os
 from typing import List, Optional
 
@@ -42,6 +43,8 @@ app = FastAPI(
     version=settings.APP_VERSION,
     description="BriefReady: Turn vague project requests into evidence-backed briefs, checklists, and client questions.",
 )
+
+logger = logging.getLogger("briefready")
 
 
 class ClarificationItem(BaseModel):
@@ -93,6 +96,24 @@ async def http_exception_handler(request: Request, exc: HTTPException) -> JSONRe
     return JSONResponse(status_code=exc.status_code, content=err.dict())
 
 
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
+    """Return the same JSON error shape for unexpected failures.
+
+    Request text is never logged or echoed: only the route and exception type
+    are recorded so operators can debug without retaining client content.
+    """
+    logger.exception(
+        "Unhandled error on %s (%s)", request.url.path, type(exc).__name__
+    )
+    err = ErrorResponse(
+        error_code="INTERNAL_ERROR",
+        message="An unexpected server error occurred.",
+        detail="Please retry. No request content was stored.",
+    )
+    return JSONResponse(status_code=500, content=err.dict())
+
+
 @app.get("/api/health")
 async def health_check() -> dict:
     return {
@@ -117,6 +138,19 @@ async def get_sample_requests() -> dict:
                 "id": "restaurant_website",
                 "title": "Restaurant Website (Worked Example)",
                 "text": "Build a modern restaurant website with online booking. Budget is Rs 15,000. Deliver it ASAP. Online payments are not required.",
+            },
+            {
+                "id": "clinic_demo",
+                "title": "Clinic Booking Platform (Full Demo)",
+                "text": (
+                    "Build a clinic booking platform for patients and therapists. "
+                    "Patients can book appointments, view therapist profiles, and receive SMS reminders. "
+                    "Therapists need a login to manage availability. "
+                    "Use React and Razorpay for prepaid sessions. "
+                    "Store medical data securely and comply with privacy rules. "
+                    "Budget is maybe \u20b980,000. Launch by 15 March 2026. "
+                    "Include online payments for deposits. Online payments are not required."
+                ),
             },
             {
                 "id": "gym_app",
@@ -218,6 +252,28 @@ async def clarify_question(payload: ClarifyRequest) -> dict:
 
     The original request is never modified and nothing is stored server-side.
     """
+    original_text = payload.original_text
+
+    if len(original_text.strip()) < settings.MIN_REQUEST_CHARS:
+        raise HTTPException(
+            status_code=400,
+            detail=ErrorResponse(
+                error_code="INPUT_TOO_SHORT",
+                message=f"Original request must be at least {settings.MIN_REQUEST_CHARS} characters.",
+                detail="Send the same project request that was reviewed.",
+            ).dict(),
+        )
+
+    if len(original_text) > settings.MAX_REQUEST_CHARS:
+        raise HTTPException(
+            status_code=413,
+            detail=ErrorResponse(
+                error_code="INPUT_TOO_LARGE",
+                message=f"Original request exceeds the {settings.MAX_REQUEST_CHARS}-character limit.",
+                detail=f"Received {len(original_text)} characters.",
+            ).dict(),
+        )
+
     items: List[dict] = [
         {
             "question_id": c.question_id,
@@ -248,17 +304,21 @@ async def clarify_question(payload: ClarifyRequest) -> dict:
             ).dict(),
         )
 
-    if len(items) > 50:
+    if len(items) > settings.MAX_CLARIFICATIONS:
         raise HTTPException(
             status_code=413,
             detail=ErrorResponse(
                 error_code="TOO_MANY_CLARIFICATIONS",
-                message="A maximum of 50 clarifications can be applied at once.",
+                message=f"A maximum of {settings.MAX_CLARIFICATIONS} clarifications can be applied at once.",
             ).dict(),
         )
 
+    total_chars = len(original_text)
     for item in items:
         answer = str(item.get("client_answer") or "").strip()
+        question_text = str(item.get("question_text") or "").strip()
+        category = str(item.get("question_category") or "").strip()
+
         if not answer:
             raise HTTPException(
                 status_code=400,
@@ -267,17 +327,46 @@ async def clarify_question(payload: ClarifyRequest) -> dict:
                     message="Client answer cannot be empty.",
                 ).dict(),
             )
-        if len(answer) > 2000:
+        if len(answer) > settings.MAX_ANSWER_CHARS:
             raise HTTPException(
                 status_code=413,
                 detail=ErrorResponse(
                     error_code="ANSWER_TOO_LARGE",
-                    message="Client answer exceeds the 2,000-character limit.",
+                    message=f"Client answer exceeds the {settings.MAX_ANSWER_CHARS:,}-character limit.",
+                ).dict(),
+            )
+        if len(question_text) > settings.MAX_QUESTION_TEXT_CHARS:
+            raise HTTPException(
+                status_code=413,
+                detail=ErrorResponse(
+                    error_code="QUESTION_TEXT_TOO_LARGE",
+                    message=f"Question text exceeds the {settings.MAX_QUESTION_TEXT_CHARS}-character limit.",
+                ).dict(),
+            )
+        if len(category) > 100:
+            raise HTTPException(
+                status_code=413,
+                detail=ErrorResponse(
+                    error_code="CATEGORY_TOO_LARGE",
+                    message="Question category exceeds the 100-character limit.",
                 ).dict(),
             )
         item["client_answer"] = answer
+        item["question_text"] = question_text
+        item["question_category"] = category
+        total_chars += len(answer) + len(question_text) + len(category)
 
-    return apply_clarifications(payload.original_text, items)
+    if total_chars > settings.MAX_CLARIFY_PAYLOAD_CHARS:
+        raise HTTPException(
+            status_code=413,
+            detail=ErrorResponse(
+                error_code="PAYLOAD_TOO_LARGE",
+                message="The clarification payload is too large.",
+                detail=f"Received {total_chars} characters across the request and answers.",
+            ).dict(),
+        )
+
+    return apply_clarifications(original_text, items)
 
 
 if os.path.isdir(settings.STATIC_DIR):

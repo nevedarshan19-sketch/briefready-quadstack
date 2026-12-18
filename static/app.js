@@ -39,6 +39,9 @@ const checklistDoneState = new Map();
 const clarifiedAnswers = new Map();
 const clarificationHistory = [];
 const resolvedFindingIds = new Set();
+// Explicit ClarifyLoop lifecycle per question: Unanswered | Answered | Needs Review | Resolved.
+// The backend stays stateless, so this map mirrors the last response client-side.
+const clarificationStatuses = new Map();
 // Answers already applied in this session. The backend is stateless, so each
 // /api/clarify call replays the full set to keep the brief, radar, open items
 // and remaining questions cumulative instead of losing earlier answers.
@@ -358,6 +361,7 @@ clearBtn.addEventListener("click", () => {
   clarificationHistory.length = 0;
   resolvedFindingIds.clear();
   submittedClarifications.clear();
+  clarificationStatuses.clear();
   activeFilter = "all";
   document.querySelectorAll(".filter-btn").forEach((b) => {
     b.classList.toggle("active", b.dataset.filter === "all");
@@ -425,6 +429,7 @@ async function runReview() {
   clarificationHistory.length = 0;
   resolvedFindingIds.clear();
   submittedClarifications.clear();
+  clarificationStatuses.clear();
   renderClarifyHistory();
   selectedFindingId = null;
   evidenceInspector.classList.add("hidden");
@@ -1239,8 +1244,19 @@ function renderQuestions(questions) {
     badge.className = `badge badge-${q.priority}`;
     badge.textContent = `${q.priority} Priority`;
 
+    const status = clarificationStatusFor(q.id);
+    const statusBadge = document.createElement("span");
+    statusBadge.className = `badge badge-status badge-status-${statusClassName(status)}`;
+    statusBadge.textContent = status;
+    statusBadge.title = status === "Needs Review"
+      ? "Recorded but not counted as confirmed coverage."
+      : status === "Resolved"
+        ? "Answered and linked to the brief."
+        : "No client answer submitted yet.";
+
     top.appendChild(titleWrap);
     top.appendChild(badge);
+    top.appendChild(statusBadge);
     card.appendChild(top);
 
     const why = document.createElement("p");
@@ -1276,7 +1292,7 @@ function renderQuestions(questions) {
     const priorAnswer = clarifiedAnswers.get(q.id);
     if (priorAnswer) {
       ansInput.value = priorAnswer;
-      showAppliedAnswerBox(appliedBox, priorAnswer);
+      showAppliedAnswerBox(appliedBox, priorAnswer, null, clarificationStatusFor(q.id));
       applyBtn.textContent = "Update Answer";
     }
 
@@ -1300,18 +1316,58 @@ function renderQuestions(questions) {
   });
 }
 
-function showAppliedAnswerBox(box, answerText, change) {
+function clarificationStatusFor(questionId) {
+  return clarificationStatuses.get(questionId) || (clarifiedAnswers.has(questionId) ? "Answered" : "Unanswered");
+}
+
+function statusClassName(status) {
+  return String(status || "Unanswered").toLowerCase().replace(/\s+/g, "-");
+}
+
+function getClarificationStatusRows() {
+  const rows = [];
+  const seen = new Set();
+  submittedClarifications.forEach((item, qid) => {
+    seen.add(qid);
+    rows.push({
+      question_id: qid,
+      category: item.question_category || "Uncategorised",
+      question: item.question_text || "",
+      answer: item.client_answer || "",
+      status: clarificationStatusFor(qid),
+    });
+  });
+  ((currentReview && currentReview.questions) || []).forEach((q) => {
+    if (seen.has(q.id)) return;
+    rows.push({
+      question_id: q.id,
+      category: q.category,
+      question: q.question,
+      answer: "",
+      status: clarificationStatusFor(q.id),
+    });
+  });
+  return rows;
+}
+
+function showAppliedAnswerBox(box, answerText, change, status) {
   box.innerHTML = "";
+  const needsReview = status === "Needs Review";
   const left = document.createElement("span");
-  left.textContent = change
-    ? `Applied to brief (${change.brief_field}): "${answerText}"`
-    : `Applied to brief: "${answerText}"`;
+  left.textContent = needsReview
+    ? "Recorded for review — not counted as confirmed coverage"
+    : change
+      ? `Applied to brief (${change.brief_field}): "${answerText}"`
+      : `Applied to brief: "${answerText}"`;
   const right = document.createElement("span");
-  right.className = "badge badge-user";
-  right.textContent = "user-provided · original text untouched";
+  right.className = `badge ${needsReview ? "badge-status-needs-review" : "badge-user"}`;
+  right.textContent = needsReview
+    ? "Needs Review · original text untouched"
+    : `${status || "Resolved"} · original text untouched`;
   box.appendChild(left);
   box.appendChild(right);
   box.classList.remove("hidden");
+  box.classList.toggle("needs-review", needsReview);
 }
 
 function renderClarifyHistory() {
@@ -1346,9 +1402,15 @@ function renderClarifyHistory() {
     deltaEl.className = "history-delta";
     deltaEl.textContent = `${sign}${delta} pts`;
 
+    const status = entry.status || "Resolved";
+    const statusEl = document.createElement("span");
+    statusEl.className = `badge badge-status badge-status-${statusClassName(status)}`;
+    statusEl.textContent = status;
+
     top.appendChild(version);
     top.appendChild(time);
     top.appendChild(deltaEl);
+    top.appendChild(statusEl);
 
     const score = document.createElement("span");
     score.className = "history-score";
@@ -1444,6 +1506,14 @@ async function applyClarification(q, ansInput, applyBtn, inlineErr, appliedBox) 
       (data.changes || []).find((c) => c.question_id === q.id) ||
       (data.changes || [])[data.changes.length - 1] ||
       null;
+    const appliedEntry =
+      (data.clarification_answers || []).find((a) => a.question_id === q.id) || null;
+    const appliedStatus =
+      (appliedEntry && appliedEntry.status === "needs_review") ||
+      (change && change.accepted === false)
+        ? "Needs Review"
+        : "Resolved";
+    clarificationStatuses.set(q.id, appliedStatus);
     const fieldKey = change ? change.brief_field : "constraints";
     const ta = document.getElementById(`brief_${fieldKey}`);
     const tag = document.getElementById(`tag_${fieldKey}`);
@@ -1460,10 +1530,14 @@ async function applyClarification(q, ansInput, applyBtn, inlineErr, appliedBox) 
       } else {
         ta.value = resolved;
       }
-      userEditedFields.add(fieldKey);
+      if (appliedStatus !== "Needs Review") {
+        userEditedFields.add(fieldKey);
+      }
     }
-    if (tag) tag.classList.remove("hidden");
-    if (src) src.classList.add("hidden");
+    if (appliedStatus !== "Needs Review") {
+      if (tag) tag.classList.remove("hidden");
+      if (src) src.classList.add("hidden");
+    }
 
     // Re-evaluate the brief, radar, open items, and remaining questions.
     const previousOverall = currentReview.scope_radar?.overall_score ?? 0;
@@ -1492,6 +1566,7 @@ async function applyClarification(q, ansInput, applyBtn, inlineErr, appliedBox) 
       question: q.question,
       answer: answer,
       source: "user_provided",
+      status: appliedStatus,
       changes: (data.changes || []).filter(
         (c) => !q.id || c.question_id === q.id
       ),
@@ -1500,13 +1575,17 @@ async function applyClarification(q, ansInput, applyBtn, inlineErr, appliedBox) 
       scoreAfter: data.summary?.score_after ?? previousOverall,
     });
     renderClarifyHistory();
-    showAppliedAnswerBox(appliedBox, answer, change);
+    showAppliedAnswerBox(appliedBox, answer, change, appliedStatus);
 
     const delta = (data.summary?.score_after ?? previousOverall) - previousOverall;
     const sign = delta >= 0 ? "+" : "";
-    showToast(
-      `Clarification linked and re-evaluated (coverage ${sign}${delta}%). Original text untouched.`
-    );
+    if (appliedStatus === "Needs Review") {
+      showToast("Answer recorded for review — not counted as confirmed coverage.");
+    } else {
+      showToast(
+        `Clarification resolved and linked (coverage ${sign}${delta}%). Original text untouched.`
+      );
+    }
 
     // Re-render questions so resolved categories disappear.
     renderQuestions(currentReview.questions);
@@ -1590,11 +1669,26 @@ function buildPlainTextReport() {
   const lines = [
     "BRIEFREADY PROJECT BRIEF",
     "========================",
+    `Project Type: ${currentReview.scope_radar.project_type_label} (${currentReview.scope_radar.project_type})`,
     `ScopeRadar Coverage: ${currentReview.scope_radar.overall_score}%`,
     "",
-    "PROJECT OVERVIEW & BRIEF",
-    "------------------------",
+    "ORIGINAL CLIENT REQUEST (VERBATIM — NEVER MODIFIED)",
+    "--------------------------------------------------",
+    currentReview.original_text,
+    "",
+    "SCOPERADAR CATEGORY COVERAGE (WEIGHTED)",
+    "--------------------------------------",
   ];
+  (currentReview.scope_radar.categories || []).forEach((c) => {
+    const userTag = c.user_provided_count
+      ? ` · ${c.user_provided_count} user-provided`
+      : "";
+    lines.push(`- ${c.category}: ${c.score}% (${c.status}, weight ${c.weight}%)${userTag}`);
+  });
+  if ((currentReview.scope_radar.critical_gaps || []).length) {
+    lines.push("", `Critical gaps: ${currentReview.scope_radar.critical_gaps.join("; ")}`);
+  }
+  lines.push("", "PROJECT OVERVIEW & BRIEF", "------------------------");
   BRIEF_FIELDS_ORDER.forEach(([key, title]) => {
     const val = getBriefFieldValue(key);
     const tag = userEditedFields.has(key) ? " [user-provided]" : "";
@@ -1637,13 +1731,47 @@ function buildPlainTextReport() {
     lines.push("");
   }
 
-  lines.push("CLIENT CLARIFICATION QUESTIONS", "------------------------------");
-  currentReview.questions.forEach((q, idx) => {
-    const ans = clarifiedAnswers.get(q.id);
-    lines.push(`${idx + 1}. [${q.priority}] (${q.category}) ${q.question}`);
-    if (ans) lines.push(`   Answer [user-provided]: ${ans}`);
-  });
-  lines.push("");
+  lines.push("OPEN ITEMS / UNRESOLVED DECISIONS (NOT CONFIRMED)", "-------------------------------------------------");
+  const openItems = (currentReview.brief && currentReview.brief.open_items) || [];
+  if (openItems.length === 0) {
+    lines.push("None outstanding.\n");
+  } else {
+    openItems.forEach((item) => lines.push(`- [Not confirmed] ${item}`));
+    lines.push("");
+  }
+
+  lines.push("CLIENT CLARIFICATION QUESTIONS (REMAINING)", "------------------------------------------");
+  if (currentReview.questions.length === 0) {
+    lines.push("None outstanding.\n");
+  } else {
+    currentReview.questions.forEach((q, idx) => {
+      const status = clarificationStatusFor(q.id);
+      const ans = clarifiedAnswers.get(q.id);
+      lines.push(`${idx + 1}. [${q.priority}] [${status}] (${q.category}) ${q.question}`);
+      if (ans) {
+        lines.push(`   Answer [user-provided]: ${ans}`);
+        if (status === "Needs Review") {
+          lines.push("   Status: Needs Review — recorded but NOT counted as confirmed coverage.");
+        }
+      }
+    });
+    lines.push("");
+  }
+
+  lines.push("CLARIFICATION ANSWER STATUS", "---------------------------");
+  const statusRows = getClarificationStatusRows();
+  if (statusRows.length === 0) {
+    lines.push("No answers submitted.\n");
+  } else {
+    statusRows.forEach((row) => {
+      lines.push(`- [${row.status}] (${row.category}) ${row.question || "(question not recorded)"}`);
+      if (row.answer) lines.push(`  Answer [user-provided]: ${row.answer}`);
+      if (row.status === "Needs Review") {
+        lines.push("  Not counted as confirmed coverage; human review required.");
+      }
+    });
+    lines.push("");
+  }
 
   lines.push("DEVELOPMENT CHECKLIST", "---------------------");
   const allChecklist = [...currentReview.checklist, ...manualChecklistItems];
@@ -1676,11 +1804,13 @@ function buildPlainTextReport() {
     clarificationHistory.forEach((entry) => {
       const delta = entry.scoreAfter - entry.scoreBefore;
       const sign = delta >= 0 ? "+" : "";
+      const status = entry.status || "Resolved";
       lines.push(
-        `v${entry.version} (${entry.at}) Coverage ${entry.scoreBefore}% -> ${entry.scoreAfter}% (${sign}${delta})`
+        `v${entry.version} (${entry.at}) [${status}] Coverage ${entry.scoreBefore}% -> ${entry.scoreAfter}% (${sign}${delta})`
       );
       (entry.changes || []).forEach((c) => {
-        lines.push(`   - [${c.category}] ${c.brief_field}: "${c.after}" [user-provided]`);
+        const tag = status === "Needs Review" ? "[needs review — not confirmed]" : "[user-provided]";
+        lines.push(`   - [${c.category}] ${c.brief_field}: "${c.after}" ${tag}`);
       });
     });
     lines.push("");
@@ -1696,11 +1826,27 @@ function buildMarkdownReport() {
   const lines = [
     "# BriefReady Project Brief",
     "",
+    `> **Project Type:** ${currentReview.scope_radar.project_type_label} (${currentReview.scope_radar.project_type})`,
     `> **ScopeRadar Coverage:** ${currentReview.scope_radar.overall_score}%`,
     "",
-    "## Project Overview",
+    "## Original Client Request (verbatim — never modified)",
     "",
+    "```text",
+    currentReview.original_text,
+    "```",
+    "",
+    "## ScopeRadar Category Coverage",
+    "",
+    "| Category | Score | Status | Weight |",
+    "| --- | --- | --- | --- |",
   ];
+  (currentReview.scope_radar.categories || []).forEach((c) => {
+    lines.push(`| ${c.category} | ${c.score}% | ${c.status} | ${c.weight}% |`);
+  });
+  if ((currentReview.scope_radar.critical_gaps || []).length) {
+    lines.push("", `**Critical gaps:** ${currentReview.scope_radar.critical_gaps.join("; ")}`);
+  }
+  lines.push("", "## Project Overview", "");
   BRIEF_FIELDS_ORDER.forEach(([key, title]) => {
     const val = getBriefFieldValue(key);
     const tag = userEditedFields.has(key) ? " `[user-provided]`" : "";
@@ -1743,13 +1889,47 @@ function buildMarkdownReport() {
     lines.push("");
   }
 
-  lines.push("## Client Questions", "");
-  currentReview.questions.forEach((q, idx) => {
-    const ans = clarifiedAnswers.get(q.id);
-    lines.push(`${idx + 1}. **[${q.priority}]** (${q.category}) ${q.question}`);
-    if (ans) lines.push(`   - Answer \`[user-provided]\`: ${ans}`);
-  });
-  lines.push("");
+  lines.push("## Open Items / Unresolved Decisions (Not Confirmed)", "");
+  const openItems = (currentReview.brief && currentReview.brief.open_items) || [];
+  if (openItems.length === 0) {
+    lines.push("_None outstanding._", "");
+  } else {
+    openItems.forEach((item) => lines.push(`- **[Not confirmed]** ${item}`));
+    lines.push("");
+  }
+
+  lines.push("## Client Questions (Remaining)", "");
+  if (currentReview.questions.length === 0) {
+    lines.push("_None outstanding._", "");
+  } else {
+    currentReview.questions.forEach((q, idx) => {
+      const status = clarificationStatusFor(q.id);
+      const ans = clarifiedAnswers.get(q.id);
+      lines.push(`${idx + 1}. **[${q.priority}]** \`[${status}]\` (${q.category}) ${q.question}`);
+      if (ans) {
+        lines.push(`   - Answer \`[user-provided]\`: ${ans}`);
+        if (status === "Needs Review") {
+          lines.push("   - **Needs Review:** recorded but **not counted as confirmed coverage.**");
+        }
+      }
+    });
+    lines.push("");
+  }
+
+  lines.push("## Clarification Answer Status", "");
+  const statusRows = getClarificationStatusRows();
+  if (statusRows.length === 0) {
+    lines.push("_No answers submitted._", "");
+  } else {
+    statusRows.forEach((row) => {
+      lines.push(`- \`[${row.status}]\` **${row.category}** — ${row.question || "(question not recorded)"}`);
+      if (row.answer) lines.push(`  - Answer \`[user-provided]\`: ${row.answer}`);
+      if (row.status === "Needs Review") {
+        lines.push("  - **Not counted as confirmed coverage;** human review required.");
+      }
+    });
+    lines.push("");
+  }
 
   lines.push("## Development Checklist", "");
   const allChecklist = [...currentReview.checklist, ...manualChecklistItems];
@@ -1783,11 +1963,13 @@ function buildMarkdownReport() {
     clarificationHistory.forEach((entry) => {
       const delta = entry.scoreAfter - entry.scoreBefore;
       const sign = delta >= 0 ? "+" : "";
+      const status = entry.status || "Resolved";
       lines.push(
-        `- **v${entry.version}** (${entry.at}) — Coverage ${entry.scoreBefore}% → ${entry.scoreAfter}% (${sign}${delta})`
+        `- **v${entry.version}** (${entry.at}) \`[${status}]\` — Coverage ${entry.scoreBefore}% → ${entry.scoreAfter}% (${sign}${delta})`
       );
       (entry.changes || []).forEach((c) => {
-        lines.push(`  - [${c.category}] ${c.brief_field}: "${c.after}" \`[user-provided]\``);
+        const tag = status === "Needs Review" ? "[needs review — not confirmed]" : "[user-provided]";
+        lines.push(`  - [${c.category}] ${c.brief_field}: "${c.after}" \`${tag}\``);
       });
     });
     lines.push("");
@@ -1821,6 +2003,36 @@ function exportPdfReport() {
   const unclear = currentReview.findings.filter((f) => f.label === "Unclear");
   const missing = currentReview.findings.filter((f) => f.label === "Missing");
   const allChecklist = [...currentReview.checklist, ...manualChecklistItems];
+  const originalRequestHtml = escapeHtml(currentReview.original_text || "").replace(/\n/g, "<br/>");
+  const radarRows = (currentReview.scope_radar.categories || [])
+    .map((c) => {
+      const userTag = c.user_provided_count
+        ? ` &middot; ${c.user_provided_count} user-provided`
+        : "";
+      return `<li><strong>${escapeHtml(c.category)}:</strong> ${c.score}% (${escapeHtml(c.status)}, weight ${c.weight}%)${userTag}</li>`;
+    })
+    .join("");
+  const criticalGaps = (currentReview.scope_radar.critical_gaps || []).length
+    ? `<p><strong>Critical gaps:</strong> ${escapeHtml(currentReview.scope_radar.critical_gaps.join("; "))}</p>`
+    : "";
+  const openItemRows = ((currentReview.brief && currentReview.brief.open_items) || []).length
+    ? currentReview.brief.open_items
+        .map((item) => `<li><span class="tag review-tag">Not confirmed</span> ${escapeHtml(item)}</li>`)
+        .join("")
+    : "<li>None outstanding.</li>";
+  const statusRows = getClarificationStatusRows().length
+    ? getClarificationStatusRows()
+        .map((row) => {
+          const ans = row.answer
+            ? `<div class="ans">Answer <span class="tag">user-provided</span>: ${escapeHtml(row.answer)}</div>`
+            : "";
+          const note = row.status === "Needs Review"
+            ? `<div class="ans review-note">Not counted as confirmed coverage; human review required.</div>`
+            : "";
+          return `<li><span class="status-tag status-${statusClassName(row.status)}">${escapeHtml(row.status)}</span> <strong>${escapeHtml(row.category)}</strong> &mdash; ${escapeHtml(row.question || "(question not recorded)")}${ans}${note}</li>`;
+        })
+        .join("")
+    : "<li>No answers submitted.</li>";
 
   const briefRows = BRIEF_FIELDS_ORDER.map(([key, title]) => {
     const val = escapeHtml(getBriefFieldValue(key)).replace(/\n/g, "<br/>");
@@ -1851,11 +2063,17 @@ function exportPdfReport() {
 
   const questionRows = currentReview.questions.length
     ? currentReview.questions.map((q) => {
+        const status = clarificationStatusFor(q.id);
         const ans = clarifiedAnswers.get(q.id);
-        const ansHtml = ans ? `<div class="ans">Answer <span class="tag">user-provided</span>: ${escapeHtml(ans)}</div>` : "";
-        return `<li><strong>[${escapeHtml(q.priority)}]</strong> (${escapeHtml(q.category)}) ${escapeHtml(q.question)}${ansHtml}</li>`;
+        const ansHtml = ans
+          ? `<div class="ans">Answer <span class="tag">user-provided</span>: ${escapeHtml(ans)}</div>`
+          : "";
+        const note = status === "Needs Review"
+          ? `<div class="ans review-note">Needs Review &mdash; recorded but not counted as confirmed coverage.</div>`
+          : "";
+        return `<li><span class="status-tag status-${statusClassName(status)}">${escapeHtml(status)}</span> <strong>[${escapeHtml(q.priority)}]</strong> (${escapeHtml(q.category)}) ${escapeHtml(q.question)}${ansHtml}${note}</li>`;
       }).join("")
-    : "<li>None.</li>";
+    : "<li>None outstanding.</li>";
 
   const checklistRows = allChecklist.length
     ? allChecklist.map((item, idx) => {
@@ -1882,7 +2100,11 @@ function exportPdfReport() {
           const changes = (entry.changes || [])
             .map((c) => `${escapeHtml(c.category)} &rarr; ${escapeHtml(c.brief_field)}: "${escapeHtml(c.after)}"`)
             .join("; ");
-          return `<li><strong>v${entry.version}</strong> (${escapeHtml(entry.at)}) &mdash; Coverage ${entry.scoreBefore}% &rarr; ${entry.scoreAfter}% (${sign}${delta})<div class="ans">${changes}</div></li>`;
+          const status = entry.status || "Resolved";
+          const note = status === "Needs Review"
+            ? `<div class="ans review-note">Recorded but not counted as confirmed coverage.</div>`
+            : "";
+          return `<li><span class="status-tag status-${statusClassName(status)}">${escapeHtml(status)}</span> <strong>v${entry.version}</strong> (${escapeHtml(entry.at)}) &mdash; Coverage ${entry.scoreBefore}% &rarr; ${entry.scoreAfter}% (${sign}${delta})<div class="ans">${changes}</div>${note}</li>`;
         })
         .join("")
     : "<li>No clarifications applied.</li>";
@@ -1906,6 +2128,13 @@ function exportPdfReport() {
     li { margin-bottom: 5px; }
     code { font-family: monospace; background: #F1F5F9; padding: 1px 4px; border-radius: 3px; }
     .ans { margin-top: 3px; color: #16845B; font-size: 12px; }
+    .request { margin: 6px 0 12px; padding: 10px 12px; background: #F7F9FC; border: 1px solid #E5EAF1; border-radius: 6px; white-space: normal; }
+    .status-tag { display: inline-block; font-size: 10px; font-weight: 700; padding: 1px 7px; border-radius: 999px; border: 1px solid #CBD5E1; background: #F8FAFC; color: #475569; }
+    .status-answered { background: #EFF6FF; border-color: #BFDBFE; color: #1D4ED8; }
+    .status-resolved { background: #ECFDF5; border-color: #A7F3D0; color: #047857; }
+    .status-needs-review { background: #FFF7ED; border-color: #FED7AA; color: #B45309; }
+    .review-note { color: #B45309; }
+    .review-tag { background: #FFF7ED; border-color: #FED7AA; color: #B45309; }
     .limits { margin-top: 22px; padding: 10px 12px; background: #F7F9FC; border: 1px solid #E5EAF1; font-size: 11.5px; color: #667085; }
     @media print { body { margin: 18px; } }
   </style>
@@ -1913,8 +2142,13 @@ function exportPdfReport() {
 <body>
   <div class="hdr">
     <h1>BriefReady &mdash; Evidence-Backed Project Brief</h1>
-    <span>Team QuadStack &middot; ScopeRadar Coverage: ${currentReview.scope_radar.overall_score}%</span>
+    <span>Team QuadStack &middot; ${escapeHtml(currentReview.scope_radar.project_type_label)} &middot; ScopeRadar Coverage: ${currentReview.scope_radar.overall_score}%</span>
   </div>
+  <h2>Original Client Request (verbatim &mdash; never modified)</h2>
+  <div class="request">${originalRequestHtml}</div>
+  <h2>ScopeRadar Category Coverage</h2>
+  <ul>${radarRows}</ul>
+  ${criticalGaps}
   <h2>Project Overview</h2>
   ${briefRows}
   <h2>Confirmed Requirements &amp; Evidence Quotations</h2>
@@ -1923,8 +2157,12 @@ function exportPdfReport() {
   <ul>${unclearRows}</ul>
   <h2>Missing Decisions</h2>
   <ul>${missingRows}</ul>
-  <h2>Client Questions</h2>
+  <h2>Open Items / Unresolved Decisions (Not Confirmed)</h2>
+  <ul>${openItemRows}</ul>
+  <h2>Client Questions (Remaining)</h2>
   <ol>${questionRows}</ol>
+  <h2>Clarification Answer Status</h2>
+  <ul>${statusRows}</ul>
   <h2>Development Checklist</h2>
   <ul style="list-style:none;padding-left:0;">${checklistRows}</ul>
   <h2>AI Suggestions (Awaiting Human Review)</h2>

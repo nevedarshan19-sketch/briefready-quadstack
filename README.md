@@ -22,7 +22,17 @@ BriefReady Sigma turns a vague client message into a reviewable project brief, a
 | Tests | 11 tests, 6 labelled cases | **20 tests, 10 labelled cases, measured metrics** |
 | Exports | AI suggestions excluded | **AI suggestions + ClarifyLoop history included** |
 
-See [`docs/round3_improvements.md`](docs/round3_improvements.md) for the full list and [`docs/testing_report.md`](docs/testing_report.md) for measured results.
+See [`docs/round3_improvements.md`](docs/round3_improvements.md) for the full history and [`docs/round4_final.md`](docs/round4_final.md) for the final QA hardening pass.
+
+### Final QA hardening (submission pass)
+
+- **ClarifyLoop answer lifecycle:** every answer is explicitly classified as `Unanswered`, `Answered`, `Needs Review`, or `Resolved` in the UI, history, and all exports. Irrelevant answers are recorded for human review but never inflate coverage.
+- **Stricter input limits:** `/api/clarify` now validates `original_text` (5–10,000 chars), question text (≤500), category (≤100), answers (≤2,000), item count (≤50), and total payload (≤60,000 chars) with consistent JSON errors.
+- **Consistent failure envelope:** unexpected server errors return `500 INTERNAL_ERROR` JSON without echoing request text or internal details.
+- **Complete exports:** TXT, Markdown, and print-PDF exports now include the verbatim original request, weighted ScopeRadar coverage, remaining questions with statuses, unresolved items clearly marked **Not confirmed**, and ClarifyLoop history with status.
+- **Deduplicated conflicts:** overlapping feature patterns (`Online payments` vs `Payments`) no longer create duplicate conflict findings.
+- **Full demo sample:** `Clinic Booking Platform (Full Demo)` exercises ambiguity, linked evidence, a dual-evidence payment conflict, gaps, clarification, rescoring, and export.
+- **48 automated tests** (up from 42) cover the new validation, review-only answers, conflict deduplication, export contract, error envelope, and demo sample.
 
 ---
 
@@ -50,9 +60,10 @@ Weights sum to 100, so the overall score is a true weighted percentage rather th
 1. **EvidenceLock.** Every `Confirmed` and `Unclear` finding points to an exact substring. `Missing` findings are forbidden from inventing a quote. Conflicting statements preserve both quotes in `additional_evidence`.
 2. **Negation and exclusion safety.** `"Online payments are not required"` becomes an exclusion and never enters the checklist. `"Include payments. Remove payments."` becomes an Unclear finding with dual evidence.
 3. **Generalized contradictions.** The engine compares positive and negative clauses across a long request, so contradictions outside the fixed feature list are still caught (e.g. `"supports user profiles"` vs `"should not have profiles"`).
-4. **Full ClarifyLoop.** A client answer is linked to its question and open findings, the analysis is re-run, the brief and ScopeRadar are updated, a before/after change log is returned, and the UI keeps an append-only history. `original_text` is never mutated.
+4. **Full ClarifyLoop.** A client answer is linked to its question and open findings, the analysis is re-run, the brief and ScopeRadar are updated, a before/after change log is returned, and the UI keeps an append-only history. `original_text` is never mutated. Answers that do not address the question are marked `Needs Review` and excluded from coverage.
 5. **Rule-based, optional AI.** The deterministic core always works. AI candidates must pass the same exact-quote and context checks, stay in `ai_suggestions`, and never override rules. If AI is unconfigured or fails, the API falls back cleanly.
-6. **Responsible design.** Zero server-side request storage, bounded input (`5–10,000` chars), XSS-safe DOM rendering, and accessible text + color status badges.
+6. **Responsible design.** Zero server-side request storage, bounded input (`5–10,000` chars plus per-answer limits), XSS-safe DOM rendering, and accessible text + color status badges.
+7. **Explainable, judge-ready exports.** TXT, Markdown, and print-ready PDF carry the untouched original request, weighted category table, evidence quotes with offsets, unresolved items marked **Not confirmed**, and full ClarifyLoop status history.
 
 ---
 
@@ -85,20 +96,35 @@ Never put the key in `static/` or commit it. See [`.env.example`](.env.example).
 ## Tests and measured results
 
 ```bash
+python -m pytest -q
 python -m unittest discover -s tests -v
-python -m tests.measure_round3
+python -m tests.measure_round3 > docs/round3_metrics.json
+node --check static/app.js
 ```
 
 Measured locally on Python 3.11 (see [`docs/testing_report.md`](docs/testing_report.md) and the generated [`docs/round3_metrics.json`](docs/round3_metrics.json)):
 
-- **20/20 automated tests pass.**
-- **10/10 labelled request cases pass.**
+- **48/48 automated tests pass** (`pytest` reports 48 passed plus 31 subtests; `unittest` reports 48 OK).
+- **13/13 labelled request cases pass.**
 - **0 EvidenceLock violations** across all labelled cases and samples.
-- **6/6 public samples** reviewed successfully; 74 findings checked.
-- **Every sample clarification** preserved `original_text` and produced a positive coverage delta.
-- Local review latency: mean **2.04 ms**, median **1.83 ms**, max **5.04 ms** (deterministic rules only).
+- **7/7 public samples** reviewed successfully; 90 findings checked.
+- **Every sample clarification** preserved `original_text`; deltas `[6, 5, 0, 3, 5, 11, 5]` with measured question-relevant answers.
+- Local review latency: mean **2.35 ms**, median **2.00 ms**, max **5.70 ms** (deterministic rules only).
 
-These numbers are produced by the script, not hardcoded.
+These numbers are produced by the script, not hardcoded. `gym_app` legitimately shows `+0` on its first reinforced feature answer because its Functional Requirements category was already at that coverage band; the answer still resolves the question and preserves the original text.
+
+---
+
+## API at a glance
+
+| Endpoint | Purpose | Key limits / behavior |
+| --- | --- | --- |
+| `GET /api/health` | Service, NLP engine, AI config state, limits | Never returns keys; reports `stores_requests: false` |
+| `GET /api/samples` | Seven demo requests incl. `clinic_demo` | Stateless fixtures served for the UI |
+| `POST /api/review` | EvidenceLock findings, brief, checklist, questions, ScopeRadar | `text` 5–10,000 chars; optional `use_ai: false` |
+| `POST /api/clarify` | Apply answers, re-score, return change log | `original_text` 5–10,000; ≤50 answers; answer ≤2,000; question ≤500; total ≤60,000 chars |
+
+Errors always use `{ "error_code", "message", "detail" }` with `400` (input/content), `413` (size), `422` (schema), or `500 INTERNAL_ERROR` (unexpected, no request text echoed). Full contract: [`API_CONTRACT.md`](API_CONTRACT.md).
 
 ---
 
@@ -135,7 +161,8 @@ Health check: `GET /api/health` returns:
 
 - [`docs/architecture.md`](docs/architecture.md) — system design and invariants
 - [`API_CONTRACT.md`](API_CONTRACT.md) — request/response contract
-- [`docs/round3_improvements.md`](docs/round3_improvements.md) — what changed and why
+- [`docs/round3_improvements.md`](docs/round3_improvements.md) — Round 3 changes and rationale
+- [`docs/round4_final.md`](docs/round4_final.md) — final QA pass, validation, exports, demo sample, limitations
 - [`docs/testing_report.md`](docs/testing_report.md) — measured test results
 - [`docs/demo_script.md`](docs/demo_script.md) — 5-minute demo runbook
 - [`docs/deployment_checklist.md`](docs/deployment_checklist.md) — live verification steps

@@ -297,11 +297,11 @@ def analyze_request(
         ("Online payments", r"\bonline\s+payments?\b"),
         ("Payments", r"\bpayments?\b"),
         ("Shopping cart", r"\bshopping\s+cart\b|\bcheckout\b"),
-        ("Online booking", r"\bonline\s+booking\b|\btable\s+booking\b|\bappointment\s+booking\b"),
+        ("Online booking", r"\bonline\s+booking\b|\bappointment\s+booking\b|\bappointments?\s+(?:booking|scheduling)\b|\bbook(?:ing)?\s+(?:an?\s+)?appointments?\b|\bschedule\s+(?:an?\s+)?appointments?\b|\bbook(?:ing)?\s+(?:a\s+)?table\b|\btable\s+(?:booking|reservations?)\b|\breservations?\b"),
         ("User accounts / login", r"\blogin\b|\buser\s+accounts?\b|\bsign\s*up\b"),
         ("In-app chat", r"\bchat\b|\bmessaging\b"),
         ("Workout logging", r"\bworkout\s+logs?\b|\bworkout\s+logging\b|\bworkout\s+tracking\b"),
-        ("Notifications", r"\bpush\s+notifications?\b|\bnotifications?\b"),
+        ("Notifications", r"\b(?:push\s+)?notifications?\b|\b(?:sms|email|whatsapp|push)\s+(?:reminders?|alerts?|messages?)\b|\breminders?\b|\balerts?\b"),
         ("Admin panel", r"\badmin\s+panel\b|\badmin\s+dashboard\b"),
         ("Logo design", r"\b(?:a\s+)?logo\b"),
     ]
@@ -465,8 +465,9 @@ def analyze_request(
     # ------------------------------------------------------------------
     # 2a. Features, platforms & exclusions (EvidenceLock: negation, uncertainty, conflicts)
     # ------------------------------------------------------------------
+    claimed_feature_spans: List[Tuple[int, int]] = []
     feature_specs = [
-        (r"\bonline\s+booking\b|\btable\s+booking\b|\bappointment\s+booking\b", "Online booking"),
+        (r"\bonline\s+booking\b|\bappointment\s+booking\b|\bappointments?\s+(?:booking|scheduling)\b|\bbook(?:ing)?\s+(?:an?\s+)?appointments?\b|\bschedule\s+(?:an?\s+)?appointments?\b|\bbook(?:ing)?\s+(?:a\s+)?table\b|\btable\s+(?:booking|reservations?)\b|\breservations?\b", "Online booking"),
         (r"\bonline\s+payments?\b", "Online payments"),
         (r"\bpayments?\b", "Payments"),
         (r"\blogin\b|\buser\s+accounts?\b|\bsign\s*up\b", "User accounts / login"),
@@ -478,7 +479,7 @@ def analyze_request(
         (r"\bworkout\s+logs?\b|\bworkout\s+logging\b|\bworkout\s+tracking\b|\bworkout\s+journal\b", "Workout logging"),
         (r"\bchat\b|\bin-app\s+messag(?:e|es|ing)\b|\bmessaging\b", "In-app chat"),
         (r"\bprogress\s+tracking\b|\bworkout\s+history\b|\bprogress\s+history\b", "Workout history & progress"),
-        (r"\bpush\s+notifications?\b|\bnotifications?\b", "Notifications"),
+        (r"\b(?:push\s+)?notifications?\b|\b(?:sms|email|whatsapp|push)\s+(?:reminders?|alerts?|messages?)\b|\breminders?\b|\balerts?\b", "Notifications"),
         (r"\broles?\b|\bpermissions?\b", "User roles & permissions"),
         (r"\bbilling\b|\bsubscriptions?\b|\binvoic(?:e|es|ing)\b", "Billing"),
         (r"\blike\s+(?:uber|airbnb|amazon|swiggy|zomato|netflix)\b", "Vague product comparison"),
@@ -492,6 +493,13 @@ def analyze_request(
         # Evaluate polarity of every occurrence for conflict detection
         states: List[Tuple[re.Match, str, Optional[Tuple[int, int, str]]]] = []
         for m in matches:
+            # A broader feature (e.g. "Payments") must not double-count a span
+            # already owned by a more specific feature (e.g. "Online payments").
+            if any(
+                m.start() >= s and m.end() <= e
+                for s, e in claimed_feature_spans
+            ):
+                continue
             if any(
                 not (m.end() <= s or m.start() >= e)
                 for s, e in exclusion_spans
@@ -506,6 +514,8 @@ def analyze_request(
                 states.append((m, "unclear", None))
             else:
                 states.append((m, "required", None))
+
+        claimed_feature_spans.extend((m.start(), m.end()) for m in matches)
 
         if not states:
             continue
@@ -1377,6 +1387,8 @@ def analyze_request(
         r"\bfor\s+(?:customers|clients|students|patients|users|tourists|professionals|kids|children|adults|women|men|seniors)\b",
         r"\b(?:b2b|b2c|enterprise|small\s+business)\b",
         r"\b(?:end\s+users?|target\s+audience)\b",
+        # "customers can book", "patients receive reminders" — the actor is the audience.
+        r"\b(?:customers?|clients?|patients?|students?|members?|users?)(?=\s+(?:can|will|should|need|want|are|use|book|browse|pay|receive|view|manage)\b)",
     )
     audience_match = None
     for pat in audience_patterns:

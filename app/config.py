@@ -10,6 +10,12 @@ class Settings:
     MIN_REQUEST_CHARS: int = 5
     MAX_REQUEST_CHARS: int = 10000
 
+    # ClarifyLoop limits (answers are user-provided text, never evidence quotes)
+    MAX_CLARIFICATIONS: int = 50
+    MAX_ANSWER_CHARS: int = 2000
+    MAX_QUESTION_TEXT_CHARS: int = 500
+    MAX_CLARIFY_PAYLOAD_CHARS: int = 60000
+
     # Privacy & Responsible Design: never store or log user project requests
     LOG_REQUEST_TEXT: bool = False
     STORE_REQUESTS: bool = False

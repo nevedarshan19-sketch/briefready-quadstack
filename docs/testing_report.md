@@ -1,9 +1,9 @@
 # Technical Testing Report — BriefReady Sigma
 
 **Team:** QuadStack  
-**Date:** 14 December 2026  
+**Date:** 18 December 2026  
 **Environment:** macOS (darwin), Python 3.11.17, local `.venv`, deterministic rules only (no AI key used for the measurements below)  
-**Reproduce:** `python -m unittest discover -s tests -v` and `python -m tests.measure_round3`
+**Reproduce:** `python -m pytest -q`, `python -m unittest discover -s tests -v`, and `python -m tests.measure_round3 > docs/round3_metrics.json`
 
 > All numbers in this report were produced by the running application and the scripts in `tests/`. They are not hardcoded.
 
@@ -11,15 +11,15 @@
 
 | Metric | Result |
 | --- | ---: |
-| Automated tests | **42 / 42 passed** |
+| Automated tests | **48 / 48 passed** |
 | Labelled request cases | **13 / 13 passed** |
 | EvidenceLock violations (labelled + samples) | **0** |
-| Public samples reviewed | **6 / 6 succeeded** |
-| Findings checked for exact spans | **77** |
+| Public samples reviewed | **7 / 7 succeeded** |
+| Findings checked for exact spans | **90** |
 | Canonical ScopeRadar categories | **8** |
 | Category weights | **sum to 100** |
-| Clarifications preserving `original_text` | **6 / 6 samples** |
-| Review latency (deterministic) | mean **2.96 ms**, median **2.52 ms**, max **5.42 ms** |
+| Clarifications preserving `original_text` | **7 / 7 samples** |
+| Review latency (deterministic) | mean **2.35 ms**, median **2.00 ms**, max **5.70 ms** |
 
 ## 2. Test inventory
 
@@ -71,6 +71,15 @@
 41. Missing security decisions have no evidence
 42. AI timeout falls back without inventing evidence
 
+`tests/test_round4_final.py` adds 6 final-QA tests:
+
+43. ClarifyLoop payload limits and error envelopes (short/large original text, oversized question, batch count, total payload)
+44. Irrelevant answer is recorded as `Needs Review` and never inflates coverage
+45. Full demo sample exercises confirmed/unclear/missing findings, dual-evidence conflict, and exact spans
+46. Overlapping feature patterns do not double-count conflicts (`Online payments` vs `Payments`)
+47. Export builders contain original request, weighted coverage, unresolved warnings, status sections, and status helpers
+48. Unexpected server errors return the JSON `500 INTERNAL_ERROR` envelope without echoing request text
+
 ### Labelled cases (`tests/labelled_requests.json`)
 
 1. Clear request + negation + vague terms (restaurant)
@@ -98,28 +107,32 @@ Measured sample scores (deterministic rules):
 | Sample | Score | Findings | Checklist | Questions |
 | --- | ---: | ---: | ---: | ---: |
 | `restaurant_website` | 36 | 13 | 2 | 9 |
+| `clinic_demo` | 65 | 13 | 4 | 6 |
 | `gym_app` | 39 | 15 | 1 | 12 |
 | `bakery_branding` | 49 | 12 | 3 | 7 |
 | `conflict_store` | 25 | 12 | 2 | 10 |
-| `tech_and_privacy` | 70 | 11 | 2 | 4 |
-| `long_contradiction` | 15 | 14 | 1 | 12 |
+| `tech_and_privacy` | 70 | 12 | 3 | 4 |
+| `long_contradiction` | 30 | 13 | 2 | 10 |
 
 The scores differ by design: more business categories are covered when the request states users, stack/integrations, privacy, budget, and timeline.
 
 ## 4. ClarifyLoop measurements
 
-For each sample, the first priority question was answered with `"Confirmed by client"` and posted to `/api/clarify`.
+For each sample, the first priority question was answered with a deterministic, question-relevant answer (for example `"Home, Menu, About, Contact"` for the pages question or `"Rs 25,000"` for budget) and posted to `/api/clarify`.
 
 | Sample | Score before | Score after | Δ | Questions resolved | Original text unchanged |
 | --- | ---: | ---: | ---: | ---: | --- |
 | `restaurant_website` | 36 | 42 | +6 | 1 | yes |
+| `clinic_demo` | 65 | 70 | +5 | 1 | yes |
 | `gym_app` | 39 | 39 | 0 | 1 | yes |
 | `bakery_branding` | 49 | 52 | +3 | 1 | yes |
 | `conflict_store` | 25 | 30 | +5 | 1 | yes |
 | `tech_and_privacy` | 70 | 81 | +11 | 1 | yes |
-| `long_contradiction` | 15 | 26 | +11 | 1 | yes |
+| `long_contradiction` | 30 | 35 | +5 | 1 | yes |
 
-Across all 6 samples: `original_text_unchanged = true`, a change log was returned, and no sample's coverage decreased.
+Across all 7 samples: `original_text_unchanged = true`, a change log was returned, and no sample's coverage decreased. `gym_app` resolves its question while its Functional Requirements score stays in the same partial band, so the delta is legitimately 0.
+
+Unrelated answers are tested separately: an off-topic answer to the budget question is stored with `status: "needs_review"`, `applied_to_brief: false`, leaves the budget as `To be confirmed`, keeps the question open, and leaves the overall score unchanged. Its recorded `source` is `user_provided` and it carries no quote/offset fields.
 
 ## 5. EvidenceLock verification
 
@@ -129,7 +142,7 @@ The measurement script checks, for every finding:
 - `Confirmed` / `Unclear` findings have evidence.
 - `Missing` findings have no evidence.
 
-Result: **0 violations** across 13 labelled cases and 6 samples (77 findings checked).
+Result: **0 violations** across 13 labelled cases and 7 samples (90 findings checked).
 
 ## 6. Conflict and contradiction verification
 
@@ -146,6 +159,11 @@ Result: **0 violations** across 13 labelled cases and 6 samples (77 findings che
 - Clarify blank answer → `400 EMPTY_ANSWER`.
 - Clarify answer over 2,000 chars → `413 ANSWER_TOO_LARGE`.
 - More than 50 answers → `413 TOO_MANY_CLARIFICATIONS`.
+- Clarify `original_text` under 5 / over 10,000 chars → `400 INPUT_TOO_SHORT` / `413 INPUT_TOO_LARGE`.
+- Clarify question text over 500 chars → `413 QUESTION_TEXT_TOO_LARGE`.
+- Clarify category over 100 chars → `413 CATEGORY_TOO_LARGE`.
+- Clarify total payload over 60,000 chars → `413 PAYLOAD_TOO_LARGE`.
+- Unexpected exception → JSON `500 INTERNAL_ERROR` without echoing or storing request text.
 
 ## 8. Determinism and safety
 
@@ -161,15 +179,16 @@ To avoid unsupported claims, this report does **not** publish:
 - Load or concurrency performance. All latency numbers are local, single-process, deterministic rule runs.
 - Live Render latency. The live service is verified separately with the deployment checklist; free-instance cold starts (30–60 s) make latency comparisons noisy.
 
-## 10. Round 2 → Round 3 comparison
+## 10. Round 2 → Round 4 comparison
 
-| Metric | Round 2 | Round 3 |
-| --- | ---: | ---: |
-| Automated tests | 11 | **42** |
-| Labelled cases | 6 | **13** |
-| ScopeRadar categories | 8 product | **8 business, weighted** |
-| ClarifyLoop | echo only | **full re-evaluation + change log + history** |
-| Contradiction scope | fixed features | **generalized cross-sentence** |
-| Measured metrics script | none | **`tests/measure_round3.py`** |
+| Metric | Round 2 | Round 3 | Final QA pass |
+| --- | ---: | ---: | ---: |
+| Automated tests | 11 | 42 | **48** |
+| Labelled cases | 6 | 13 | **13** |
+| ScopeRadar categories | 8 product | 8 business, weighted | **8 business, weighted** |
+| ClarifyLoop | echo only | full re-evaluation + change log + history | **+ `Needs Review` safety + statuses + full exports** |
+| Contradiction scope | fixed features | generalized cross-sentence | **+ dedupe of overlapping feature patterns** |
+| Public samples | 6 | 6 | **7 incl. `clinic_demo`** |
+| Measured metrics script | none | `tests/measure_round3.py` | **question-relevant answers** |
 
 Raw data: [`round3_metrics.json`](round3_metrics.json).

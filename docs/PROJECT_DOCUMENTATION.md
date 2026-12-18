@@ -144,15 +144,15 @@ Environment: macOS, Python 3.11.17, local virtual environment, deterministic rul
 
 | Metric | Result |
 | --- | ---: |
-| Automated tests | 42 / 42 passed |
+| Automated tests | 48 / 48 passed |
 | Labelled request cases | 13 / 13 passed |
 | EvidenceLock violations | 0 |
-| Public samples reviewed | 6 / 6 |
-| Findings checked | 77 |
-| Review latency | mean 2.96 ms, median 2.52 ms, max 5.42 ms |
-| Clarifications preserving original text | 6 / 6 |
+| Public samples reviewed | 7 / 7 |
+| Findings checked | 90 |
+| Review latency | mean 2.35 ms, median 2.00 ms, max 5.70 ms |
+| Clarifications preserving original text | 7 / 7 |
 
-Sample scores range from 25 to 70 depending on coverage. ClarifyLoop deltas for the first answered question ranged from 0 to +11 across the six samples; no sample's coverage decreased.
+Sample scores range from 25 to 70 depending on coverage. ClarifyLoop deltas for the first answered question ranged from 0 to +11 across the seven samples; no sample's coverage decreased. Off-topic answers are classified `needs_review` and do not change coverage.
 
 These numbers are produced by `tests/measure_round3.py` and stored in `docs/round3_metrics.json`. No AI accuracy percentage is claimed because it was not measured with a labelled live-AI corpus.
 
@@ -200,7 +200,8 @@ The checks below were executed against the live URL on commit `f079340`:
 
 - Zero server-side request storage or logging.
 - AI keys remain server-side environment variables; never shipped to the browser.
-- Input bounded to 5–10,000 characters; answers bounded to 2,000 characters.
+- Input bounded to 5–10,000 characters; clarify payloads bounded (50 answers × 2,000 chars, question ≤ 500 chars, total ≤ 60,000 chars).
+- Unexpected errors return a generic JSON `500` envelope without echoing request content.
 - XSS-safe rendering with DOM text nodes and explicit escaping in print export.
 - Clear limitations statement: exact quotes prove phrase presence, not unstated client intent.
 

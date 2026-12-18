@@ -34,6 +34,61 @@ from app.schemas import CategoryScore, CategoryStatus, ScopeRadarReport
 
 
 _TO_CONFIRM = {"", "to be confirmed", "none stated"}
+_YES_NO_RE = re.compile(
+    r"^(?:yes|no|yeah|nope|sure|ok|okay|confirmed|approved|required|not required|"
+    r"not needed|no need|none|nothing|maybe|tbd)[.! ]*$",
+    re.IGNORECASE,
+)
+_CURRENCY_RE = re.compile(r"(?:₹|rs\.?|inr|\$|€|£)\s*\d", re.IGNORECASE)
+_BARE_AMOUNT_RE = re.compile(
+    r"\b\d{2,}(?:[.,]\d+)?\s*(?:k|m|lakh|lac|crore|thousand|hundred)?\b",
+    re.IGNORECASE,
+)
+_DATE_RE = re.compile(
+    r"\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|"
+    r"jul(?:y)?|aug(?:ust)?|sep(?:tember)?|oct(?:ober)?|nov(?:ember)?|"
+    r"dec(?:ember)?|week|month|day|year|quarter|q[1-4]|asap|soon|next|"
+    r"before|after|by\s+\w+|\d{1,2}[/-]\d{1,2})\b",
+    re.IGNORECASE,
+)
+_ROLE_WORDS_RE = re.compile(
+    r"\b(?:admin(?:istrator)?s?|manager|staff|employees?|customers?|clients?|"
+    r"trainers?|coaches?|doctors?|nurses?|patients?|students?|teachers?|"
+    r"owners?|members?|users?|guests?|clinics?|hospitals?|gyms?|salons?|"
+    r"restaurants?|schools?|business(?:es)?|teams?|organi[sz]ations?)\b",
+    re.IGNORECASE,
+)
+_PLATFORM_WORDS_RE = re.compile(
+    r"\b(?:ios|android|web|mobile|desktop|tablet|cross[- ]platform|all\s+of\s+them)\b",
+    re.IGNORECASE,
+)
+_NOTIFICATION_WORDS_RE = re.compile(
+    r"\b(?:notifications?|reminders?|alerts?|push|sms|email|whatsapp|messages?)\b",
+    re.IGNORECASE,
+)
+_SECURITY_WORDS_RE = re.compile(
+    r"\b(?:encrypt(?:ed|ion)?|gdpr|hipaa|pci|soc\s*2|secure|security|privacy|"
+    r"authenticat(?:e|ion)|authori[sz](?:e|ation)|access\s+control|backup|"
+    r"retention|compliance|password|2fa|mfa|login)\b",
+    re.IGNORECASE,
+)
+_TECH_WORDS_RE = re.compile(
+    r"\b(?:react|angular|vue|flutter|node(?:\.js)?|python|django|flask|fastapi|"
+    r"stripe|razorpay|paypal|whatsapp|twilio|sendgrid|firebase|supabase|aws|"
+    r"azure|gcp|render|vercel|postgres(?:ql)?|mysql|mongodb|api|sdk|webhook|"
+    r"database|backend|frontend|analytics|integration)\b",
+    re.IGNORECASE,
+)
+_DESIGN_WORDS_RE = re.compile(
+    r"\b(?:colou?rs?|blue|green|red|black|white|dark|light|font|typeface|logo|"
+    r"brand|style|modern|minimal|clean|accessible|contrast|layout|design)\b",
+    re.IGNORECASE,
+)
+_CONTENT_WORDS_RE = re.compile(
+    r"\b(?:content|copy|photos?|images?|assets?|brand|text|videos?|logo|"
+    r"provide|supply|client|customer)\b",
+    re.IGNORECASE,
+)
 _STOPWORDS = {
     "what", "when", "which", "should", "would", "could", "your", "with",
     "this", "that", "from", "have", "need", "will", "please", "about",
@@ -71,6 +126,78 @@ def _keywords(text: str) -> Set[str]:
         if len(word) > 4 and word.endswith("s"):
             stemmed.add(word[:-1])
     return stemmed
+
+
+def _answer_is_relevant(
+    answer: str,
+    question_text: str,
+    category: str,
+    field: str,
+    findings: List,
+) -> bool:
+    """Reject answers that cannot reasonably resolve the tracked gap.
+
+    Coverage must reflect evidence, not merely the presence of any text in the
+    answer box. A relevant answer either shares meaningful vocabulary with the
+    question/findings or uses a domain signal the question explicitly asks for
+    (money, dates, roles, platforms, security, technology, design, content).
+    """
+    text = (answer or "").strip().lower()
+    if len(text) < 2:
+        return False
+    if _YES_NO_RE.match(text):
+        return True
+
+    question_lower = (question_text or "").lower()
+    context = " ".join(
+        [question_lower]
+        + [
+            f"{f.title} {f.detail}"
+            for f in findings
+            if f.category == category
+            and f.label.value in ("Unclear", "Missing")
+        ]
+    )
+    if _keywords(answer) & _keywords(context):
+        return True
+
+    if field == "budget" and (
+        _CURRENCY_RE.search(text) or _BARE_AMOUNT_RE.search(text)
+    ):
+        return True
+    if field == "timeline" and _DATE_RE.search(text):
+        return True
+
+    if category == "Target Users" and _ROLE_WORDS_RE.search(text):
+        return True
+
+    if category == "Functional Requirements":
+        if any(
+            word in question_lower
+            for word in ("platform", "android", "ios", "web", "mobile")
+        ) and _PLATFORM_WORDS_RE.search(text):
+            return True
+        if any(
+            word in question_lower
+            for word in ("role", "permission", "account", "login", "user")
+        ) and _ROLE_WORDS_RE.search(text):
+            return True
+        if any(
+            word in question_lower
+            for word in ("notification", "reminder", "alert")
+        ) and _NOTIFICATION_WORDS_RE.search(text):
+            return True
+
+    if category == "Technical & Integrations" and _TECH_WORDS_RE.search(text):
+        return True
+    if category == "Data, Security & Privacy" and _SECURITY_WORDS_RE.search(text):
+        return True
+    if category == "UI/UX" and _DESIGN_WORDS_RE.search(text):
+        return True
+    if field == "content_and_responsibilities" and _CONTENT_WORDS_RE.search(text):
+        return True
+
+    return False
 
 
 def _finding_matches_field(f, category: str, field: str, question_text: str) -> bool:
@@ -266,29 +393,45 @@ def apply_clarifications(
 
         before_value = getattr(updated_brief, field, "")
         before_display = _display(before_value)
-        after_value = _append_value(before_value, answer)
-        setattr(updated_brief, field, after_value)
-        after_display = _display(after_value)
+        relevant = _answer_is_relevant(
+            answer, question_text, category, field, findings
+        )
 
-        # Step 6: link the answer to its question(s) and open findings.
         linked_question_ids: List[str] = []
-        for q in sorted_questions:
-            if q.category != category:
-                continue
-            if question_id and q.id == question_id:
-                linked_question_ids.append(q.id)
-            elif not question_id and _field_for(q.category, q.question) == field:
-                linked_question_ids.append(q.id)
-        for qid in linked_question_ids:
-            resolved_question_ids.add(qid)
-
         linked_finding_ids: List[str] = []
-        for f in findings:
-            if f.category != category or f.label.value not in ("Unclear", "Missing"):
-                continue
-            if _finding_matches_field(f, category, field, question_text):
-                linked_finding_ids.append(f.id)
-                resolved_finding_ids.add(f.id)
+        if relevant:
+            after_value = _append_value(before_value, answer)
+            setattr(updated_brief, field, after_value)
+            after_display = _display(after_value)
+
+            # Link the answer to its question(s) and open findings.
+            for q in sorted_questions:
+                if q.category != category:
+                    continue
+                if question_id and q.id == question_id:
+                    linked_question_ids.append(q.id)
+                elif not question_id and _field_for(q.category, q.question) == field:
+                    linked_question_ids.append(q.id)
+            for qid in linked_question_ids:
+                resolved_question_ids.add(qid)
+
+            for f in findings:
+                if f.category != category or f.label.value not in ("Unclear", "Missing"):
+                    continue
+                if _finding_matches_field(f, category, field, question_text):
+                    linked_finding_ids.append(f.id)
+                    resolved_finding_ids.add(f.id)
+            status = "answered"
+            note = None
+        else:
+            # Keep the answer for audit and human review, but never let an
+            # unrelated sentence resolve a gap or inflate coverage.
+            after_display = before_display
+            status = "needs_review"
+            note = (
+                f"Needs review: the answer did not address '{question_text or field}'. "
+                "It was recorded but not treated as confirmed coverage."
+            )
 
         applied.append(
             {
@@ -299,6 +442,9 @@ def apply_clarifications(
                 "resolved_value": after_display,
                 "brief_field": field,
                 "source": "user_provided",
+                "status": status,
+                "applied_to_brief": bool(relevant),
+                "needs_review_reason": note,
                 "linked_question_ids": linked_question_ids,
                 "linked_finding_ids": linked_finding_ids,
             }
@@ -310,10 +456,27 @@ def apply_clarifications(
                 "brief_field": field,
                 "before": before_display,
                 "after": after_display,
+                "submitted_answer": answer,
                 "question_id": question_id,
                 "source": "user_provided",
+                "accepted": bool(relevant),
+                "status": status,
             }
         )
+
+    conflict_ids = {
+        str(c.get("question_id"))
+        for c in conflicting_answers
+        if c.get("question_id")
+    }
+    if conflict_ids:
+        for entry in applied:
+            if str(entry.get("question_id")) in conflict_ids:
+                entry["status"] = "needs_review"
+                entry["needs_review_reason"] = (
+                    "Contradictory answers were submitted for this question; "
+                    "both are retained for human review."
+                )
 
     updated_radar, score_before, score_after = _rescore_radar(
         radar, findings, resolved_finding_ids

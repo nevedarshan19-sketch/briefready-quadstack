@@ -1470,6 +1470,11 @@ mark.evidence-hl {
 .badge-user { background: var(--primary-soft); color: var(--primary); border-color: var(--primary-border); }
 .badge-rules { background: var(--surface-3); color: var(--text-2); border-color: var(--border); }
 .badge-ai { background: var(--ai-bg); color: var(--ai-fg); border-color: var(--ai-border); }
+.badge-status { font-weight: 600; }
+.badge-status-unanswered { background: var(--surface-3); color: var(--text-2); border-color: var(--border-strong); }
+.badge-status-answered { background: var(--primary-soft); color: var(--primary); border-color: var(--primary-border); }
+.badge-status-resolved { background: var(--success-bg); color: var(--success); border-color: var(--success-border); }
+.badge-status-needs-review { background: var(--warning-bg); color: var(--warning); border-color: var(--warning-border); }
 
 .card-reason { font-size: 12px; line-height: 1.55; color: var(--text-2); margin: 0 0 6px; }
 
@@ -1617,6 +1622,11 @@ mark.evidence-hl {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+}
+
+.clarify-applied.needs-review {
+  background: var(--warning-bg);
+  border-color: var(--warning-border);
 }
 
 .history-box {

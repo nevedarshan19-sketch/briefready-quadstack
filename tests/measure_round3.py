@@ -42,6 +42,22 @@ def _evidence_lock_violations(text: str, findings: List[Dict[str, Any]]) -> int:
     return violations
 
 
+def _clarifying_answer(question: Dict[str, Any]) -> str:
+    """Deterministic, question-relevant client answer for measurement runs."""
+    text = str(question.get("question") or "").lower()
+    if "pages" in text:
+        return "Home, Menu, About, Contact"
+    if "payments" in text:
+        return "No online payments are required."
+    if "features" in text and "uber" in text:
+        return "Online booking, workout plans, and user login."
+    if "budget" in text:
+        return "Rs 25,000"
+    if "copy" in text or "assets" in text:
+        return "Client supplies copy, photos and brand assets."
+    return "Confirmed: include this requirement in scope."
+
+
 def measure() -> Dict[str, Any]:
     client = TestClient(app)
     labelled = json.loads(LABELLED.read_text(encoding="utf-8"))
@@ -118,7 +134,7 @@ def measure() -> Dict[str, Any]:
                             "question_id": q["id"],
                             "question_category": q["category"],
                             "question_text": q["question"],
-                            "client_answer": "Confirmed by client",
+                            "client_answer": _clarifying_answer(q),
                         }
                     ],
                 },
